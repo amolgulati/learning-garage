@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run in mockup. Build-time only, using Blender 4.3 and ImageMagick.
+set -eu
+if [ "$#" = 0 ]; then
+  set -- truck body wheel hero bot goo splat carrier sun sock
+fi
+blender -b --python-exit-code 1 -P studio/models.py -- "$@"
+for name in "$@"; do
+  convert art/"$name".png -strip -quality 94 art/"$name".webp
+done

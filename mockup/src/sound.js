@@ -1,0 +1,89 @@
+// Unlock once inside the first click. Web Audio's clock drives the teaching sweep.
+let audio,
+  voice,
+  clips = {},
+  noise;
+const lengths = {
+  intro: 4.08,
+  ask: 3.32,
+  help: 1.74,
+  again: 1.4,
+  hint: 1.21,
+  guide: 1,
+  success: 3.1,
+  goo: 2.59,
+  sun: 0.55,
+  slow: 2.2,
+};
+async function unlock() {
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    await Promise.all(
+      Object.keys(speech).map(async (key) => {
+        const bytes = Uint8Array.from(atob(speech[key]), (s) => s.charCodeAt(0));
+        clips[key] = await audio.decodeAudioData(bytes.buffer);
+      }),
+    );
+  } catch (error) {
+    console.warn('Speech unavailable', error.message);
+  }
+}
+function speak(name) {
+  if (voice) {
+    voice.stop();
+    voice = null;
+  }
+  if (!clips[name]) return lengths[name];
+  voice = audio.createBufferSource();
+  voice.buffer = clips[name];
+  voice.connect(audio.destination);
+  voice.start();
+  return voice.buffer.duration;
+}
+function effect(type, start, end, duration, volume, delay = 0) {
+  if (!audio || !noise) return;
+  const time = audio.currentTime + delay,
+    env = audio.createGain();
+  let source, pitch, out;
+  if (type === 'noise') {
+    source = audio.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    out = audio.createBiquadFilter();
+    pitch = out.frequency;
+    source.connect(out);
+  } else {
+    source = out = audio.createOscillator();
+    source.type = type;
+    pitch = source.frequency;
+  }
+  pitch.setValueAtTime(start, time);
+  pitch.exponentialRampToValueAtTime(end, time + duration);
+  env.gain.setValueAtTime(0.0001, time);
+  env.gain.exponentialRampToValueAtTime(volume, time + 0.021);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  out.connect(env);
+  env.connect(audio.destination);
+  source.start(time);
+  source.stop(time + duration + 0.02);
+}
+function chime(tones) {
+  tones.forEach((hz, i) => effect('triangle', hz, hz, 0.65, 0.17, 0.115 * i));
+}
+function rev() {
+  for (let i = 0; i < 8; i++) {
+    effect('sawtooth', 41 + i * 9, 104 + i * 13, 0.48, 0.051, i * 0.193);
+    effect('noise', 300 + i * 125, 95, 0.59, 0.24, i * 0.193);
+  }
+  effect('noise', 340, 5400, 1.65, 0.22, 1.67);
+  effect('sine', 346, 1520, 1.05, 0.049, 1.72);
+}
+function smash() {
+  effect('noise', 6800, 220, 0.84, 0.49);
+  effect('sine', 174, 39, 0.66, 0.41);
+  for (let i = 0; i < 13; i++) effect('sine', 200 + i * 34, 480 + i * 64, 0.151, 0.073, i * 0.042);
+}
