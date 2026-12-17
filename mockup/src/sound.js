@@ -20,6 +20,20 @@ const lengths = {
   bridge: 2.98,
   yourTurn: 2.19,
   bulb: 1.41,
+  join: 2.35,
+  touch: 1.94,
+  howMany: 2.22,
+  light: 1.67,
+  recount: 1.83,
+  one: 0.73,
+  two: 0.77,
+  three: 0.81,
+  four: 0.81,
+  five: 0.87,
+  pickFive: 2.1,
+  firstGroup: 1,
+  secondGroup: 1.08,
+  allTrucks: 2.43,
 };
 async function unlock() {
   try {

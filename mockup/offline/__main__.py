@@ -1,4 +1,4 @@
-"""One-time on-device installer. Run 'python3 GarageReading.zip' from its containing folder."""
+"""One-time on-device installer. Run 'python3 GarageCounting.zip' from its containing folder."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 HOST, PORT = "127.0.0.1", 8765
 ADDRESS = f"{HOST}:{PORT}"
-ROOT = "/reading/"
+ROOT = "/counting/"
 
 
 def read_package():

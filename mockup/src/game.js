@@ -40,7 +40,10 @@ function resize() {
   }
   place(canvas, [640, H / 2, W, H]);
   const s = Math.min(H / 744, 1.12);
-  bounds.mainAction = [640, H - 85, 376, 118];
+  bounds.mainAction = [state === 'start' ? 429 : 640, H - 85, 376, 118];
+  bounds.count = [851, H - 85, 376, 118];
+  bounds.home = [100, H - 85, 110, 110];
+  placeCountRound();
   bounds.speaker = [94, H * 0.38, 117, 117];
   bounds.clue = [94, H * 0.58, 117, 117];
   bounds.left = [399, H * 0.728, 400 * s, 310 * s];
@@ -48,13 +51,18 @@ function resize() {
   for (const id in controls) place(controls[id], bounds[id]);
   stadium();
 }
-const buttons = { start: 'Start', ready: 'Launch' };
+const buttons = { start: 'Read', ready: 'Launch' };
 function enter(next, clip) {
+  const titleChange = (state === 'start') !== (next === 'start');
   state = next;
+  if (titleChange) resize();
+  lastStill = '';
   duration = clip ? speak(clip) : 0;
   start = clock();
   const picking = ['ask', 'offer', 'retry', 'guide', 'repeating'].includes(next);
   const label = next === 'end' ? (turn === sun ? 'Next' : 'Replay') : buttons[next];
+  controls.count.hidden = next !== 'start';
+  controls.home.hidden = next !== 'end';
   controls.mainAction.hidden = !label;
   if (label) controls.mainAction.setAttribute('aria-label', label);
   controls.speaker.hidden = !picking;
@@ -64,6 +72,7 @@ function enter(next, clip) {
     controls[id].disabled = next === 'guide' && choices[id] === turn.other;
     controls[id].setAttribute('aria-label', choices[id] || '');
   }
+  updateCountControls();
 }
 function prepare(lesson) {
   turn = lesson;
@@ -71,25 +80,31 @@ function prepare(lesson) {
   choices.left = Math.random() < 0.5 ? turn.word : turn.other;
   choices.right = choices.left === turn.word ? turn.other : turn.word;
 }
-async function begin() {
-  prepare(sun);
+async function begin(lesson = sun) {
+  if (lesson === counting) resetCount();
+  else prepare(sun);
   enter('warming');
   if (!audio) await unlock();
-  enter('intro', 'intro');
+  if (lesson === counting) enter('arriving', 'join');
+  else enter('intro', 'intro');
 }
 function activate(id) {
   if (audio && audio.state !== 'running') audio.resume();
-  if (id === 'mainAction') {
+  if (id === 'count') begin(counting);
+  else if (id === 'home') enter('start');
+  else if (id === 'mainAction') {
     if (state === 'end' && turn === sun) {
       prepare(run);
       enter('bridge', 'bridge');
-    } else if (state === 'start' || state === 'end') begin();
+    } else if (state === 'end' && turn === counting) begin(counting);
+    else if (state === 'start' || state === 'end') begin();
     else if (state === 'ready') {
       crashed = landed = talking = false;
       enter('race');
       rev();
     }
-  } else if (id === 'speaker') {
+  } else if (turn === counting) activateCount(id);
+  else if (id === 'speaker') {
     enter(state === 'guide' ? 'guide' : 'repeating', turn.prompt);
   } else if (id === 'clue') {
     // Asking for more demonstrations never uses up a try.
@@ -144,6 +159,7 @@ function advance(t) {
     return;
   }
   if (t < duration) return;
+  if (turn === counting) return advanceCount(t);
   switch (state) {
     case 'intro':
     case 'bridge':
@@ -181,6 +197,7 @@ function frame() {
   const t = Math.max(0, clock() - start);
   // Avoid repainting a still lesson on every display refresh.
   const still =
+    (turn === counting && isCountStill()) ||
     ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state) ||
     (state === 'offer' && t > duration);
   const key = still ? state + pressed : '';
@@ -190,7 +207,9 @@ function frame() {
   }
   lastStill = key;
   if (['start', 'intro', 'warming'].includes(state)) opening(quiet ? 0 : performance.now() / 1000);
+  else if (turn === counting && state === 'ready') drawCountRound(t);
   else if (['ready', 'race', 'end'].includes(state)) race(state === 'ready' ? 0 : state === 'end' ? 7 : t);
+  else if (turn === counting) drawCountRound(t);
   else lesson(t);
   requestAnimationFrame(frame);
 }

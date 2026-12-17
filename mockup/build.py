@@ -18,7 +18,7 @@ def assets(pattern):
     )
 
 
-code = "\n".join(read(name + ".js") for name in ("art", "arena", "sound", "lesson", "race", "game"))
+code = "\n".join(read(name + ".js") for name in ("art", "arena", "sound", "lesson", "count", "race", "game"))
 html = (
     read("shell.html")
     .replace("/* IMAGES */", assets("art/*.webp"))
@@ -29,7 +29,7 @@ html = (
 
 # The same archive unzips on a Mac or runs directly as a loopback installer
 # under a local Python interpreter on an iPad.
-with ZipFile(root / "GarageReading.zip", "w", ZIP_DEFLATED) as bundle:
+with ZipFile(root / "GarageCounting.zip", "w", ZIP_DEFLATED) as bundle:
     bundle.write(root / "Showdown.html", "Showdown.html")
     bundle.write(root / "offline/__main__.py", "__main__.py")
     bundle.write(root / "offline/Read-me.txt", "Read-me.txt")

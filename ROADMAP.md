@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state — Step 1, documentation only.** The next decision belongs to the project owner. Wait for an explicit request to begin the one-question mockup. Writing or publishing this plan does not authorize code, assets or deployment.
+**Current state on this branch — Step 3, milestone 3.** The [counting and reading playtest](mockup/PLAYTEST.md) is ready for device feedback. Stop here before adding any other milestone. Hosting and deployment remain separate decisions.
 
 ## Step 1 · Plan
 

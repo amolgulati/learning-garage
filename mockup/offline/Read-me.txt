@@ -1,27 +1,27 @@
 LEARNING GARAGE    •    OFFLINE SETUP
-The Great Slime Showdown   •   Reading edition
+The Great Slime Showdown   •   Counting edition
 
 MAC
-Extract GarageReading.zip and keep Showdown.html in a local folder on the Mac.
+Extract GarageCounting.zip and keep Showdown.html in a local folder on the Mac.
 Open that file in Safari. You can quit the browser and open the file
 again with Wi-Fi off. No setup helper is needed.
 
 IPAD   •   ONCE PER DEVICE
-Use a new bookmark for this edition. The older bookmark still opens
-the single-word game.
-1. Install a-Shell mini and open it once. In Files, save GarageReading.zip in
-   On My iPad → a-Shell mini. Keep the ZIP compressed and named GarageReading.zip.
+Use a new bookmark for this edition. Earlier bookmarks still open
+their original games.
+1. Install a-Shell mini and open it once. In Files, save GarageCounting.zip in
+   On My iPad → a-Shell mini. Keep the ZIP compressed and named GarageCounting.zip.
 2. In a-Shell mini, run this command
-   python3 ~/Documents/GarageReading.zip
+   python3 ~/Documents/GarageCounting.zip
 3. Keep a-Shell mini visible beside a regular Safari window. In Safari,
-   open http://127.0.0.1:8765/reading/ and wait for “Ready offline”.
+   open http://127.0.0.1:8765/counting/ and wait for “Ready offline”.
    Use Share → Add Bookmark. Keep using that same Safari profile.
 4. Optional Home Screen icon • Before tapping Play, use Share → Add to
    Home Screen. Enable Open as Web App if shown. Open the icon once with
    the helper still running. Wait for “Ready offline” or the title screen.
    If needed, bring the helper beside the web app and reload.
 5. Stop the helper with Control-C or close a-Shell mini. It also stops
-   automatically after ten minutes. Keep GarageReading.zip for recovery.
+   automatically after ten minutes. Keep GarageCounting.zip for recovery.
 
 The helper reads only the packaged game and setup files. It listens only
 on this device. You can disconnect from Wi-Fi before step 2. No Mac,
@@ -30,8 +30,14 @@ Internet connection or running helper is needed to replay after setup.
 CHECK OFFLINE REOPENING
 • Stop setup, disable Wi-Fi and cellular, close the game tab and quit
   Safari or the Home Screen app. Reopen from your bookmark, icon or Mac
-  file. Start should appear without the setup window.
-• With volume up, tap Start. Try the speaker on both turns. It should
+  file. Read and Count should appear without the setup window.
+• Tap Count. When the trucks stop, tap each truck. Tap the same
+  truck twice and check that only one dot appears for it. Choose
+  5, watch the groups match 3 + 2 = 5 and press Launch.
+• Tap Replay. Try the light bulb, finish counting, choose 3 and then
+  2. Tap the highlighted 5. Check for the same stunt. Tap the house
+  to return to Read and Count.
+• With volume up, tap Read. Try the speaker on both turns. It should
   repeat just the directions. Choose the sun, Launch, then Next.
   Listen for the start of “robot”. Let the child try the new word
   unaided. Choose the running hero, Launch and Replay.

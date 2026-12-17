@@ -170,8 +170,10 @@ function opening(t) {
   sprite('hero', 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
   sprite('bot', 91, H * 0.49 + 7 * Math.sin(t * 2.7), 154, -0.16);
   logo(353, H * 0.202, Math.min(0.96, H / 910));
-  if (state === 'start') action('START', t);
-  else {
+  if (state === 'start') {
+    action('READ', t);
+    action('COUNT', t, 'count');
+  } else {
     // A short voice indicator ties the introduction to the robot.
     c.save();
     c.translate(640, H - 85);
@@ -183,9 +185,9 @@ function opening(t) {
     c.restore();
   }
 }
-function action(label, t) {
-  const [x, y, w, h] = bounds.mainAction;
-  const down = pressed === 'mainAction';
+function action(label, t, id = 'mainAction') {
+  const [x, y, w, h] = bounds[id];
+  const down = pressed === id;
   c.save();
   c.translate(x, y + (down ? 8 : 0));
   let a = w / 2,
@@ -197,7 +199,12 @@ function action(label, t) {
   rect(-a + 7, -b + 7, w - 14, b * 2 - 14, '#0000', b - 7, '#fff58c', 4);
   rect(-a + 40, -b + 9, w * 0.39, 5, '#fffde8', 3);
   const sx = -a + 63;
-  if (label === 'REPLAY') {
+  if (label === 'COUNT') {
+    for (const [dx, dy] of [[0, -15], [-16, 13], [16, 13]]) oval(sx + dx, dy, 10, 10, navy);
+  } else if (label === 'READ') {
+    for (const d of [-1, 1])
+      poly(navy, sx + d*3, -16, sx + d*26, -23, sx + d*26, 15, sx + d*3, 22);
+  } else if (label === 'REPLAY') {
     c.strokeStyle = navy;
     c.lineWidth = 9;
     c.beginPath();
@@ -210,5 +217,15 @@ function action(label, t) {
   }
   word(label, 28, 1, w - 146, 43, navy);
   star(a - 22, -b + 13, quiet ? 9 : 10 + Math.sin(t * 4) * 4);
+  c.restore();
+}
+
+function homeButton() {
+  const [x, y] = bounds.home;
+  c.save();
+  c.translate(x, y + (pressed === 'home' ? 5 : 0));
+  oval(0, 4, 55, 55, navy);
+  oval(0, 0, 49, 49, gradient(-49, 98, '#43e6fb', '#0573d4', '#1d4abd'));
+  poly('#fff', -32, -3, 0, -30, 32, -3, 22, -3, 22, 22, 7, 22, 7, 1, -7, 1, -7, 22, -22, 22, -22, -3);
   c.restore();
 }
