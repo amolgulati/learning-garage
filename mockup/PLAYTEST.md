@@ -1,17 +1,12 @@
 # The Great Slime Showdown
 
-Step 2 is one replayable matching turn. There are no accounts, scores, saves or remote requests. The app contains its own art, lettering, speech and sound effects.
+Step 3, milestone 1 adds offline reopening to the same matching turn. No progress or player information is stored.
 
 ## Start a private test
 
-**Mac** • Download the HTML file. If you have the ZIP instead, unzip it first. Open the HTML file in Safari or Chrome. Turn up the volume and click **Start** to enable sound. The file can be opened again with Wi-Fi off.
+Use the [adult setup and offline checklist](offline/Read-me.txt). The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Keep the archive for recovery. Test each device in landscape with the volume up.
 
-**iPad Safari** • Use landscape and turn up the volume. To avoid a document preview that can't play interactive HTML, open the file through a local file server. Two setup options follow.
-
-- **On the iPad alone** • In an iPad local web server app that can serve a folder from Files, select a folder containing only the HTML file. Start local serving and open the app's loopback address in Safari, for example `http://127.0.0.1:8765/Showdown.html` if the app uses port 8765. Once the page is open it can run offline. For a cold start, reopen the local server first. The server must stay available long enough for Safari to load the file.
-- **From a Mac with Python 3** • Connect both devices to the same trusted private Wi-Fi. Put only the game HTML into an empty folder, then open Terminal in that folder. Look up the Mac's Wi-Fi IP address under System Settings → Wi-Fi → Details → TCP/IP. Replace MAC_IP with that address in `python3 -m http.server 8765 --bind MAC_IP`. Open `http://MAC_IP:8765/Showdown.html` in Safari on the iPad, substituting the address again. Press Control-C on the Mac after the title appears. Other devices on that network can access the folder while the command runs. Internet access is unnecessary. Restart the command if Safari reloads or discards the page.
-
-An installed offline iPad app and reliable offline relaunch from Safari's cache are outside this test. Try the volume, speaker replay and targets on the actual device before handing it over.
+The helper binds only to this device and only returns four fixed setup resources. The service worker contains the complete HTML. Installation checks its SHA-256 digest before activation. The setup page asks the active worker for the document, checks the returned bytes again, then reports readiness. Games use no separate asset cache and no network fallback. Browser-managed worker update checks can only reach the loopback address. Deleting website data or storage eviction may require repeating setup. Install separately inside the Home Screen app if you use that icon.
 
 ## One turn
 
@@ -31,6 +26,16 @@ Keep observations private. A picture match can come from guessing, recognizing p
 
 ## Local development
 
-Run `python3 build.py` in this directory to assemble the self-contained HTML. Only the Python standard library is needed. Editing the game does not require rendering the art. An optional smoke test uses Python Playwright with WebKit installed. Run `python3 playtest.py` for touch and add `--desktop --width 1440 --height 900` for a pointer. The script loads the file, switches the context offline and exercises independent, replay, guided and supported paths. Pass `--screens FOLDER` to capture frames outside the repository.
+Run `python3 build.py` to assemble Showdown.html and Garage.zip with the Python standard library. Keep the existing artwork and speech files. Run these optional checks with Python Playwright and the named browsers installed, one at a time.
+
+```sh
+python3 playtest.py --installed
+python3 playtest.py --desktop --width 1440 --height 900
+python3 playtest.py --installed --engine chromium --desktop --width 1366 --height 768
+```
+
+The installed test runs the actual ZIP, waits for readiness, stops the helper, verifies that its port is closed and quits the browser. The file test opens the local document and quits. Both relaunch a new process with the same on-disk profile. Chromium starts in emulated offline mode. Playwright WebKit rejects even file and worker navigation in that mode, so the test sets a dead proxy, allows only the exact local entry point and enables offline emulation immediately after navigation. The installed test requires a service-worker response containing the exact game bytes. Each run checks the one question, ten audio clips, neutral replay, retry, guidance and both launches. Pass `--screens FOLDER` for captures.
+
+These tests simulate touch or pointer input on Linux. Repeat the checklist on physical devices to verify the iPad Python helper, Safari and Home Screen storage, audio output and behavior after a device restart.
 
 The scene uses Canvas 2D with original pre-rendered 3D models. The art sources are in `studio`. To render a model with Blender 4.3 and ImageMagick, run `sh studio/render truck` and rebuild. The superhero, robot, Dr. Goo, vehicles, pictures and race lettering were created for this example. The robot and doctor are distinct synthesized voices made locally with blended Kokoro-82M voice styles and original lines. The slow take stretches a single pronunciation in three overlapping regions. Its consonant-to-vowel and vowel-to-nasal transitions occur near 0.64 and 1.36 seconds. The runtime needs neither a speech model nor system voices.

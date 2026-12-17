@@ -1,0 +1,42 @@
+LEARNING GARAGE    •    OFFLINE SETUP
+The Great Slime Showdown
+
+MAC
+Extract Garage.zip and keep Showdown.html in a local folder on the Mac.
+Open that file in Safari. You can quit the browser and open the file
+again with Wi-Fi off. No setup helper is needed.
+
+IPAD   •   ONCE PER DEVICE
+1. Install a-Shell mini and open it once. In Files, save Garage.zip in
+   On My iPad → a-Shell mini. Keep the ZIP compressed and named Garage.zip.
+2. In a-Shell mini, run this command
+   python3 ~/Documents/Garage.zip
+3. Keep a-Shell mini visible beside a regular Safari window. In Safari,
+   open http://127.0.0.1:8765/garage/ and wait for “Ready offline”.
+   Use Share → Add Bookmark. Keep using that same Safari profile.
+4. Optional Home Screen icon • Before tapping Play, use Share → Add to
+   Home Screen. Enable Open as Web App if shown. Open the icon once with
+   the helper still running. Wait for “Ready offline” or the title screen.
+   If needed, bring the helper beside the web app and reload.
+5. Stop the helper with Control-C or close a-Shell mini. It also stops
+   automatically after ten minutes. Keep Garage.zip for recovery.
+
+The helper reads only the packaged game and setup files. It listens only
+on this device. You can disconnect from Wi-Fi before step 2. No Mac,
+Internet connection or running helper is needed to replay after setup.
+
+CHECK OFFLINE REOPENING
+• Stop setup, disable Wi-Fi and cellular, close the game tab and quit
+  Safari or the Home Screen app. Reopen from your bookmark, icon or Mac
+  file. Start should appear without the setup window.
+• Turn up the volume. Tap Start, repeat the directions with the speaker,
+  then tap the sock. Listen as the three sounds connect. Tap the sun,
+  then Launch. Check the jump, smash, Dr. Goo's voice and Replay.
+• Try a second cold launch and choose the sun on the first try.
+
+IF IT DOESN'T OPEN
+Check the exact filename, Safari profile and bookmark address. A private
+tab, deleting website data, removing the app or storage pressure can
+remove the offline copy. Repeat setup from the ZIP and open the same
+bookmark or icon with the helper still visible. On Mac, keep the HTML
+file downloaded. The game does not save personal information or progress.

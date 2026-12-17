@@ -1,8 +1,9 @@
-"""Pack a single offline file using Python 3, with no install or network."""
+"""Build the standalone game and its offline setup ZIP using only Python 3."""
 
 from pathlib import Path
 from base64 import b64encode
 import json
+from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parent
 
@@ -25,3 +26,12 @@ html = (
     .replace("/* CODE */", code)
 )
 (root / "Showdown.html").write_text(html, encoding="utf8")
+
+# The same archive unzips on a Mac or runs directly as a loopback installer
+# under a local Python interpreter on an iPad.
+with ZipFile(root / "Garage.zip", "w", ZIP_DEFLATED) as bundle:
+    bundle.write(root / "Showdown.html", "Showdown.html")
+    bundle.write(root / "offline/__main__.py", "__main__.py")
+    bundle.write(root / "offline/Read-me.txt", "Read-me.txt")
+    for filename in ("app.webmanifest", "icon.png", "setup.html", "worker.js"):
+        bundle.write(root / "offline" / filename, "offline/" + filename)
