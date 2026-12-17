@@ -64,71 +64,120 @@ def test_game(page, url, installed=False):
         if args.screens:
             page.screenshot(path=args.screens / (name + ".png"))
 
-    def reward(label):
+    def reward(word):
         wait("open")
         page.wait_for_timeout(1660)
-        shot("Open")
+        shot(word + "Open")
         wait("ready")
         page.wait_for_timeout(600)
         assert page.evaluate("state==='ready'"), "Launched without player action"
-        shot("Launch")
+        shot(word + "Launch")
         choose("Launch")
         wait("race")
         for seconds, name in [(2.47, "Jump"), (3.18, "Smash")]:
             page.wait_for_function("s => clock()-start >= s", arg=seconds)
-            shot(name)
+            shot(word + name)
         wait("end")
         assert page.evaluate("crashed&&landed&&talking")
-        shot("Finish")
-        choose("Replay")
+        shot(word + "Finish")
+        if word == "sun":
+            choose("Next")
+            wait("bridge")
+            assert page.evaluate(
+                "voice.buffer===clips.bridge && !document.querySelector('button:not([hidden])')"
+            )
+            page.wait_for_timeout(1940)
+            shot("Robot")
+        else:
+            choose("Replay")
+            wait("intro")
         wait("ask")
-        print("Completed", label, flush=True)
+        print("Completed", word, flush=True)
+
+    def replay(prompt, after="ask"):
+        before = page.evaluate("spoken.length")
+        choose("Hear the directions again")
+        if after != "guide":
+            wait("repeating")
+        assert page.evaluate("spoken")[before:] == [prompt]
+        wait(after)
+        assert page.evaluate("spoken")[before:] == [prompt]
+
+    def model(word, choice, guided=False):
+        before = page.evaluate("spoken.length")
+        choose(choice)
+        wait("blend")
+        page.wait_for_timeout(805)
+        shot(word + "Blend")
+        wait("guide" if guided else "retry")
+        lead = "hint" if guided or choice == "Help me blend" else "help"
+        slow, prompt, guide, other = (
+            ("slow", "ask", "guide", "sock")
+            if word == "sun"
+            else ("slowRun", "yourTurn", "runGuide", "rest")
+        )
+        assert page.evaluate("spoken")[before:] == [lead, slow, word, guide if guided else "again"]
+        assert page.get_by_role("button", name=other).is_disabled() == guided
+        if guided:
+            shot(word + "Guide")
+            replay(prompt, "guide")
+            assert page.get_by_role("button", name=other).is_disabled()
 
     wait("start")
     shot("Start")
     choose("Start")
     wait("ask")
-    assert page.evaluate("audio.state==='running' && Object.keys(clips).length===10")
+    assert page.evaluate("audio.state==='running' && Object.keys(clips).length===16")
     assert page.evaluate("voice.buffer===clips.ask")
-    shot("Question")
-    choose("Hear the directions again")
-    wait("repeating")
-    assert page.evaluate("voice.buffer===clips.ask")
-    wait("ask")
+    shot("sunQuestion")
+    replay("ask")
     choose("sun")
-    reward("independent")
-    choose("sock")
-    wait("blend")
-    assert page.evaluate("voice.buffer===clips.slow")
-    page.wait_for_timeout(805)
-    shot("Blend")
-    wait("retry")
-    choose("Hear the directions again")
-    wait("repeating")
-    assert page.evaluate("voice.buffer===clips.ask")
-    wait("retry")
-    choose("sock")
-    wait("guide")
-    assert page.get_by_role("button", name="sock").is_disabled()
-    shot("Guide")
+    reward("sun")
+    assert page.evaluate("voice.buffer===clips.yourTurn")
+    shot("runQuestion")
+    replay("yourTurn")
+    assert page.evaluate("spoken") == [
+        "intro",
+        "ask",
+        "ask",
+        "success",
+        "goo",
+        "bridge",
+        "yourTurn",
+        "yourTurn",
+    ]
+    choose("run")
+    reward("run")
+
+    wait("offer")
+    assert page.evaluate("voice.buffer===clips.bulb")
+    model("sun", "sock")
+    replay("ask", "retry")
+    model("sun", "Help me blend")
+    model("sun", "sock", True)
     choose("sun")
-    reward("guided")
-    choose("sock")
-    wait("retry")
+    reward("sun")
+    model("run", "Help me blend")
+    replay("yourTurn", "retry")
+    model("run", "rest", True)
+    choose("run")
+    reward("run")
+
+    model("sun", "sock")
     choose("sun")
     wait("ready")
     assert requests == [url], requests
     assert page.evaluate("Object.keys(clips).every(k=>spoken.includes(k))")
     assert page.evaluate("spoken.slice(0,3).join(',')==='intro,ask,ask'")
-    assert page.evaluate("spoken.filter(k=>k==='goo').length === 2")
+    assert page.evaluate("spoken.filter(k=>k==='goo').length === 4")
     assert not errors, errors
 
     print("PASS. Completed retry, only the initial document requested, clean console.")
 
 
-ADDRESS = "http://127.0.0.1:8765/garage/"
+ADDRESS = "http://127.0.0.1:8765/reading/"
 game = Path(__file__).resolve().with_name("Showdown.html")
-package = game.with_name("Garage.zip")
+package = game.with_name("GarageReading.zip")
 
 
 def first_visit(context):

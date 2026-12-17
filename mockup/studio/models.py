@@ -278,7 +278,7 @@ def smile(z, y, width, mouth):
     ball(rose, (0, y - 0.03, z - mouth * 0.63), (width * 0.62, 0.04, mouth * 0.33))
 
 
-def hero():
+def hero(pose=None):
     # visor helmet with a double fin
     ball(blue, (0, 0, 3.28), (1.44, 1.12, 1.37))
     ball(teal, (0, -0.159, 3.36), (1.409, 1.121, 1.25))
@@ -291,6 +291,12 @@ def hero():
         ball(gold, (i * 1.461, -0.233, 3.15), (0.19, 0.399, 0.383))
         ball(blush, (i * 0.718, -1.249, 2.835), (0.179, 0.047, 0.088), (0, 0, i * 0.5))
         ball(navy, (i * 0.531, -1.308, 3.37), (0.671, 0.225, 0.549), (0, -i * 0.20, i * 0.36))
+        if pose == "rest":
+            x = i * 0.521
+            tube(
+                white, [(x - 0.235, -1.54, 3.37), (x, -1.591, 3.22), (x + 0.235, -1.54, 3.37)], 0.057
+            )
+            continue
         ball(white, (i * 0.493, -1.462, 3.31), (0.383, 0.177, 0.406), (0, 0, i * 0.228))
         ball(brown, (i * 0.477 + 0.045, -1.594, 3.285), (0.226, 0.087, 0.292))
         ball(ink, (i * 0.477 + 0.045, -1.629, 3.315), (0.185, 0.073, 0.245))
@@ -299,7 +305,10 @@ def hero():
         ball(navy, (i * 0.54, -1.245, 3.923), (0.316, 0.075, 0.076), (0, i * 0.15, i * 0.41))
     ball(navy, (0, -1.438, 3.43), (0.322, 0.09, 0.29))
     ball(skin, (0, -1.459, 2.994), (0.143, 0.099, 0.083))
-    smile(2.659, -1.38, 0.375, 0.217)
+    if pose == "rest":
+        tube(brown, [(-0.22, -1.406, 2.72), (0, -1.389, 2.637), (0.22, -1.406, 2.72)], 0.028)
+    else:
+        smile(2.659, -1.38, 0.375, 0.217)
     ball(navy, (0, 0, 1.37), (0.644, 0.453, 0.761))
     ball(teal, (0, -0.142, 1.598), (0.741, 0.48, 0.527))
     badge(white, 0.038, -0.62, 1.565, 0.506)
@@ -307,6 +316,9 @@ def hero():
     pipe(orange, (0, 0, 0.953), (0, 0, 1.145), 0.611, 0.07)
     box(gold, (0, -0.612, 1.044), (0.38, 0.109, 0.252), 0.048)
     ball(orange, (0, -0.147, 2.031), (0.824, 0.689, 0.233))
+    if pose:
+        action_pose(pose)
+        return
     # flowing scarf
     ball(orange, (-1.154, 0.487, 1.782), (1.287, 0.122, 0.296), (0, 0.283, 0.108))
     ball(red, (-1.026, 0.539, 1.511), (1.114, 0.129, 0.218), (0, 0.5, 0.07))
@@ -329,6 +341,67 @@ def hero():
             teal, (1.478 + i * 0.197, -0.912, 2.603 + i * 0.058), (0.158, 0.154, 0.237), (0, -0.29, 0)
         )
     ball(mint, (1.41, -0.998, 2.4), (0.225, 0.143, 0.159), (0, 0.312, 0))
+
+
+def action_pose(pose):
+    """Two poses of the same hero for the second pair of gates."""
+    from mathutils import Matrix
+
+    running = pose == "run"
+    pivot = Vector((0, 0, 1))
+    turn = Matrix.Rotation(radians(48 if running else 30), 4, "Z")
+    lean = Matrix.Rotation(radians(16 if running else -45), 4, "Y")
+    origin = Vector((0, 0, 1.4 if running else 0.78))
+    b.context.view_layer.update()
+    transform = Matrix.Translation(origin) @ lean @ turn @ Matrix.Translation(-pivot)
+    for obj in list(scene.objects):
+        obj.matrix_world = transform @ obj.matrix_world
+    if running:
+        ball(orange, (-0.89, 0.38, 2.22), (1.63, 0.126, 0.293), (0, 0.19, 0))
+        ball(red, (-0.76, 0.42, 2.05), (1.482, 0.12, 0.23), (0, 0.41, 0))
+        legs = [
+            ((0.78, -0.39, 1.26), (1.43, -0.5, 0.51), -0.53),
+            ((-0.764, 0.28, 0.65), (-1.72, 0.3, 0.975), 1.19),
+        ]
+        arms = [
+            ((-1.23, -0.72, 1.72), (-1.78, -0.78, 2.248)),
+            ((1.37, 0.32, 1.76), (1.98, 0.14, 2.362)),
+        ]
+    else:
+        box(blue, (0, 0, 0.233), (5.196, 2.768, 0.45), 0.221)
+        box(teal, (-1.962, 0, 1.27), (1.088, 2.557, 2.515), 0.494, (0, -0.38, 0))
+        box(gold, (-1.924, -0.133, 1.854), (1.142, 2.693, 1.432), 0.543, (0, -0.52, 0))
+        legs = [
+            ((0.838, -0.45, 0.665), (1.989, -0.68, 0.747), -1.42),
+            ((0.79, 0.51, 0.747), (1.829, 0.62, 0.796), -1.36),
+        ]
+        arms = [
+            ((-0.35, -0.781, 0.77), (0.44, -0.773, 0.929)),
+            ((-0.23, 0.741, 0.824), (0.562, 0.68, 1.156)),
+        ]
+    for i, (knee, foot, angle) in enumerate(legs):
+        hip = origin + Vector((0.11 if i == 0 else -0.11, -0.21 if i == 0 else 0.21, 0))
+        tube(navy, [hip, knee, foot], 0.255)
+        ball(blue, knee, 0.274)
+        boot = Matrix.Rotation(angle, 3, "Y")
+        for color, z, size, r in [
+            (navy, -0.229, (1.222, 0.762, 0.213), 0.102),
+            (teal, 0, (1.167, 0.718, 0.524), 0.242),
+            (white, 0.214, (0.171, 0.628, 0.137), 0.066),
+        ]:
+            box(color, Vector(foot) + boot @ Vector((0.18, 0, z)), size, r, (0, angle, 0))
+    for i, (elbow, wrist) in enumerate(arms):
+        shoulder = transform @ Vector((-0.54 if i == 0 else 0.54, 0, 1.693))
+        tube(blue, [shoulder, elbow, wrist], 0.218)
+        pipe(
+            orange,
+            Vector(elbow).lerp(Vector(wrist), 0.44),
+            Vector(elbow).lerp(Vector(wrist), 0.66),
+            0.264,
+            0.057,
+        )
+        ball(teal, wrist, 0.343)
+        ball(mint, Vector(wrist) + Vector((0.076, -0.25, 0.11)), 0.157)
 
 
 def bot():
@@ -401,6 +474,20 @@ def doctor(shocked):
 if "hero" in targets:
     hero()
     render("hero", 900, 990, 5.43, (-0.045, -0.2, 2.415), -11, 4, True)
+for pose in ("run", "rest"):
+    if pose in targets:
+        hero(pose)
+        render(
+            pose,
+            620,
+            620,
+            5.78 if pose == "run" else 6.06,
+            (0, 0, 2.645 if pose == "run" else 2.105),
+            0,
+            5,
+            True,
+        )
+
 if "bot" in targets:
     bot()
     render("bot", 550, 550, 3, (0, 0, 0.127), -12, 5, True)

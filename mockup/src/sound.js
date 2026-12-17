@@ -14,6 +14,12 @@ const lengths = {
   goo: 2.65,
   sun: 0.55,
   slow: 2.2,
+  slowRun: 2.2,
+  run: 0.56,
+  runGuide: 1.95,
+  bridge: 2.98,
+  yourTurn: 2.19,
+  bulb: 1.41,
 };
 async function unlock() {
   try {

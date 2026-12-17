@@ -3,6 +3,10 @@ const controls = Object.fromEntries([...document.querySelectorAll('button')].map
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const bounds = {},
   choices = {};
+const sun = { word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide' };
+const run = { word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide' };
+let turn = sun,
+  guideAfterModel = false;
 let lastStill = '';
 let state = 'loading',
   pressed = '',
@@ -37,32 +41,38 @@ function resize() {
   place(canvas, [640, H / 2, W, H]);
   const s = Math.min(H / 744, 1.12);
   bounds.mainAction = [640, H - 85, 376, 118];
-  bounds.speaker = [114, H * 0.37, 117, 117];
+  bounds.speaker = [94, H * 0.38, 117, 117];
+  bounds.clue = [94, H * 0.58, 117, 117];
   bounds.left = [399, H * 0.728, 400 * s, 310 * s];
   bounds.right = [881, H * 0.728, 400 * s, 310 * s];
   for (const id in controls) place(controls[id], bounds[id]);
   stadium();
 }
-const buttons = { start: 'Start', ready: 'Launch', end: 'Replay' };
+const buttons = { start: 'Start', ready: 'Launch' };
 function enter(next, clip) {
   state = next;
   duration = clip ? speak(clip) : 0;
   start = clock();
-  const picking = ['ask', 'retry', 'guide', 'repeating'].includes(next);
-  const label = buttons[next];
+  const picking = ['ask', 'offer', 'retry', 'guide', 'repeating'].includes(next);
+  const label = next === 'end' ? (turn === sun ? 'Next' : 'Replay') : buttons[next];
   controls.mainAction.hidden = !label;
   if (label) controls.mainAction.setAttribute('aria-label', label);
   controls.speaker.hidden = !picking;
+  controls.clue.hidden = !picking || next === 'guide';
   for (const id of ['left', 'right']) {
     controls[id].hidden = !picking;
-    controls[id].disabled = next === 'guide' && choices[id] === 'sock';
+    controls[id].disabled = next === 'guide' && choices[id] === turn.other;
     controls[id].setAttribute('aria-label', choices[id] || '');
   }
 }
+function prepare(lesson) {
+  turn = lesson;
+  retry = guideAfterModel = false;
+  choices.left = Math.random() < 0.5 ? turn.word : turn.other;
+  choices.right = choices.left === turn.word ? turn.other : turn.word;
+}
 async function begin() {
-  retry = false;
-  choices.left = Math.random() < 0.5 ? 'sun' : 'sock';
-  choices.right = choices.left === 'sun' ? 'sock' : 'sun';
+  prepare(sun);
   enter('warming');
   if (!audio) await unlock();
   enter('intro', 'intro');
@@ -70,19 +80,26 @@ async function begin() {
 function activate(id) {
   if (audio && audio.state !== 'running') audio.resume();
   if (id === 'mainAction') {
-    if (state === 'start' || state === 'end') begin();
+    if (state === 'end' && turn === sun) {
+      prepare(run);
+      enter('bridge', 'bridge');
+    } else if (state === 'start' || state === 'end') begin();
     else if (state === 'ready') {
       crashed = landed = talking = false;
       enter('race');
       rev();
     }
   } else if (id === 'speaker') {
-    if (state === 'guide') enter('guide', 'guide');
-    else enter('repeating', 'ask');
-  } else if (choices[id] === 'sun') {
+    enter(state === 'guide' ? 'guide' : 'repeating', turn.prompt);
+  } else if (id === 'clue') {
+    // Asking for more demonstrations never uses up a try.
+    guideAfterModel = false;
+    enter('hint', 'hint');
+  } else if (choices[id] === turn.word) {
     enter('open', 'success');
     effect('sine', 430, 1100, 0.25, 0.085);
   } else {
+    guideAfterModel = retry;
     enter(retry ? 'hint' : 'help', retry ? 'hint' : 'help');
   }
 }
@@ -129,17 +146,22 @@ function advance(t) {
   if (t < duration) return;
   switch (state) {
     case 'intro':
-      enter('ask', 'ask');
+    case 'bridge':
+      enter('ask', turn.prompt);
+      break;
+    case 'ask':
+      // Offer help once on an untouched question. Replay stays neutral.
+      if (duration && t >= 8) enter('offer', 'bulb');
       break;
     case 'help':
     case 'hint':
-      enter('blend', 'slow');
+      enter('blend', turn.model);
       break;
     case 'blend':
-      enter('natural', 'sun');
+      enter('natural', turn.word);
       break;
     case 'natural':
-      if (retry) enter('guide', 'guide');
+      if (guideAfterModel) enter('guide', turn.guide);
       else {
         retry = true;
         enter('retry', 'again');
@@ -159,7 +181,8 @@ function frame() {
   const t = Math.max(0, clock() - start);
   // Avoid repainting a still lesson on every display refresh.
   const still =
-    ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state) && !(t > 13 && t < 15);
+    ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state) ||
+    (state === 'offer' && t > duration);
   const key = still ? state + pressed : '';
   if (key && lastStill === key) {
     requestAnimationFrame(frame);

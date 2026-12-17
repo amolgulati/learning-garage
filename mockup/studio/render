@@ -2,7 +2,7 @@
 # Run in mockup. Build-time only, using Blender 4.3 and ImageMagick.
 set -eu
 if [ "$#" = 0 ]; then
-  set -- truck body wheel hero bot goo splat carrier sun sock
+  set -- truck body wheel hero bot goo splat carrier sun sock run rest
 fi
 blender -b --python-exit-code 1 -P studio/models.py -- "$@"
 for name in "$@"; do

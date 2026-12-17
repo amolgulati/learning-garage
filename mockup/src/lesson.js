@@ -20,10 +20,36 @@ function speaker() {
   }
   c.restore();
 }
+function bulb(t) {
+  const [x, y] = bounds.clue;
+  c.save();
+  c.translate(x, y + (pressed === 'clue' ? 5 : 0));
+  if (state === 'offer' && t < duration && !quiet) oval(0, 0, 66, 66, '#fff6a2');
+  oval(0, 6, 56, 56, navy);
+  oval(0, 0, 56, 56, navy);
+  oval(0, 0, 51, 51, gradient(-50, 100, '#fff994', '#ffce19', '#fa8513'));
+  oval(0, 0, 45, 45, '#0000');
+  c.strokeStyle = '#fff69c';
+  c.lineWidth = 3;
+  c.stroke();
+  c.lineWidth = 5;
+  c.lineCap = 'round';
+  c.strokeStyle = navy;
+  const glass = new Path2D('M-10 17 C-10 7 -20 7 -20 -7 A20 20 0 0 1 20 -7 C20 7 10 7 10 17 Z');
+  c.fillStyle = '#fffdf0';
+  c.fill(glass);
+  c.stroke(glass);
+  c.stroke(
+    new Path2D(
+      'M-8 24H8 M-4 31H4 M0 16V1 L-6 -5 M0 1L6 -5 M-34 -7H-29 M34 -7H29 M-26 -29L-22 -25 M26 -29L22 -25 M0 -38V-35',
+    ),
+  );
+  c.restore();
+}
 function gate(id, t) {
   const [x, y, w, h] = bounds[id],
     pic = choices[id],
-    correct = pic === 'sun';
+    correct = pic === turn.word;
   const guided = state === 'guide',
     won = state === 'open' && correct;
   const lift = won ? smooth((t - 0.19) / 1.23) : 0;
@@ -57,7 +83,15 @@ function gate(id, t) {
   rect(-154, -104, 308, 243, gradient(-104, 242, '#beeefa', '#ffffff', '#e3f5ff'));
   for (let j = -76; j < 136; j += 41) rect(-154, j, 308, 2, '#548dba17');
   shadow(0, 106, 93, 10, 0.21);
-  sprite(pic, 0, 9, 193, correct ? 0 : 0.23);
+  if (pic === 'run') {
+    for (const [x, y, len] of [
+      [-129, -23, 49],
+      [-114, -7, 42],
+      [-138, 10, 59],
+    ])
+      rect(x, y, len, 6, '#55b5e8', 3);
+  }
+  sprite(pic, 0, 9, pic === 'rest' ? 219 : 193, pic === 'sock' ? 0.23 : 0);
   c.restore();
   for (let d of [-1, 1]) {
     rect(179 * d - 7, -75, 14, 171, navy, 7);
@@ -81,21 +115,58 @@ function gate(id, t) {
   }
   c.restore();
 }
+const strokes = {
+  s: 'M22 -26 C11 -37 -23 -35 -23 -15 C-23 4 24 -6 24 16 C24 36 -10 39 -24 26',
+  u: 'M-25 -32 V9 C-25 44 24 39 24 7 M24 -32 V32',
+  n: 'M-24 32 V-32 M-24 -7 C-24 -39 25 -44 25 -9 V32',
+  r: 'M-19 32 V-32 M-19 -7 Q-11 -35 19 -31',
+};
+function carrier(letter, x, y, size, hot) {
+  const road = y + size * 0.362;
+  const by = y - (hot && !quiet ? 10 : 0);
+  shadow(x + size * 0.12, road - 1, size * 0.55, 16, 0.79);
+  sprite('carrier', x + size * 0.135, by, size);
+  if (hot) {
+    rect(
+      x - size * 0.256,
+      by - size * 0.308,
+      size * 0.511,
+      size * 0.435,
+      '#fff389',
+      0.026 * size,
+      '#ffaf17',
+      6,
+    );
+  }
+  c.save();
+  c.translate(x, by - size * 0.086);
+  c.scale(size / 256, size / 256);
+  c.lineWidth = 13;
+  c.lineCap = 'round';
+  c.strokeStyle = navy;
+  c.stroke(new Path2D(strokes[letter]));
+  c.restore();
+}
 function lesson(t) {
   background();
   rect(0, 0, W, H, gradient(0, H, '#6fc7ffef', '#c4efffeb', '#16296036'));
-  const y = H * 0.221,
+  const bridge = state === 'bridge';
+  const y = H * (bridge ? 0.47 : 0.221),
     s = Math.min(1.145, H / 751),
-    size = 257 * s;
+    size = (bridge ? 420 : 257) * s;
   const road = y + size * 0.362;
   rect(0, road - 28, W, 88, gradient(road - 28, 88, '#5a78af', '#283f7f', '#122856'));
   rect(0, road - 31, W, 5, '#ddf9ff');
   rect(0, road + 49, W, 5, '#4278dd');
   puddle(52, road + 12, 232, 40);
   puddle(1220, road + 7, 241, 51);
+  if (bridge) {
+    sprite('bot', 345, y - 20, 260 * s, -0.1);
+    carrier(turn.word[0], 719, y, size, t >= 1.83 && t < 2.36);
+    return;
+  }
   const moving = state === 'blend',
-    grouped =
-      ['retry', 'hint', 'guide', 'open', 'natural'].includes(state) || (state === 'repeating' && retry);
+    grouped = ['guide', 'open', 'natural'].includes(state) || (!moving && retry);
   const progress = grouped ? 1 : moving ? smooth(t / 1.56) : 0;
   const spread = size + (1 - progress) * 65;
   const lit = moving ? (t < 0.64 ? 0 : t < 1.36 ? 1 : 2) : state === 'natural' ? 3 : -1;
@@ -114,40 +185,9 @@ function lesson(t) {
   for (let i = 0; i < 3; i++) {
     let x = center + (i - 1) * spread;
     const hot = lit === i || lit === 3;
-    const by = y - (hot && !quiet ? 10 : 0);
-    shadow(x + size * 0.12, road - 1, size * 0.55, 16, 0.79);
-    sprite('carrier', x + size * 0.135, by, size);
-    if (hot) {
-      rect(
-        x - size * 0.256,
-        by - size * 0.308,
-        size * 0.511,
-        size * 0.435,
-        '#fff389',
-        0.026 * size,
-        '#ffaf17',
-        6,
-      );
-      oval(x, lineY, 18, 18, '#ffcf1b');
-      oval(x, lineY, 10, 10, 'white');
-    } else oval(x, lineY, 9, 9, 'white');
-    // Lowercase strokes in a simple primer hand, with equal x heights.
-    c.save();
-    c.translate(x, by - size * 0.086);
-    c.scale(size / 256, size / 256);
-    c.lineWidth = 13;
-    c.lineCap = 'round';
-    c.strokeStyle = navy;
-    c.stroke(
-      new Path2D(
-        [
-          'M22 -26 C11 -37 -23 -35 -23 -15 C-23 4 24 -6 24 16 C24 36 -10 39 -24 26',
-          'M-25 -32 V9 C-25 44 24 39 24 7 M24 -32 V32',
-          'M-24 32 V-32 M-24 -7 C-24 -39 25 -44 25 -9 V32',
-        ][i],
-      ),
-    );
-    c.restore();
+    carrier(turn.word[i], x, y, size, hot);
+    if (hot) oval(x, lineY, 18, 18, '#ffcf1b');
+    oval(x, lineY, hot ? 10 : 9, hot ? 10 : 9, 'white');
   }
   if (moving) {
     let f = t < 0.64 ? t / 0.64 : t < 1.36 ? 1 + (t - 0.64) / 0.72 : 2 + (t - 1.36) / 0.84;
@@ -156,17 +196,11 @@ function lesson(t) {
     star(x, lineY, 18);
   }
   sprite('bot', 113, H * 0.162, Math.min(190, H * 0.234), -0.12);
-  if (!controls.speaker.hidden) {
-    // One quiet invitation to replay, without giving away any sounds.
-    if ((state === 'ask' || state === 'retry') && t > 13 && t < 15 && !quiet) {
-      const r = 59 + 10 * Math.sin((t - 13) * Math.PI) ** 2;
-      oval(bounds.speaker[0], bounds.speaker[1], r, r, '#fff575');
-    }
-    speaker();
-  }
+  if (!controls.speaker.hidden) speaker();
+  if (!controls.clue.hidden) bulb(t);
   for (const id of ['left', 'right']) {
     if (moving || state === 'natural') c.globalAlpha = 0.67;
-    if (state === 'guide' && choices[id] === 'sock') c.globalAlpha = 0.38;
+    if (state === 'guide' && choices[id] === turn.other) c.globalAlpha = 0.38;
     gate(id, t);
     c.globalAlpha = 1;
   }
