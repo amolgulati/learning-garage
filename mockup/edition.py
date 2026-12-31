@@ -4,4 +4,4 @@ It names the ZIP, the local address and the Home Screen app, so a new package
 never shares an identity with a copy that is already installed.
 """
 
-EDITION = "2"
+EDITION = "3"

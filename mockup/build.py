@@ -3,6 +3,7 @@
 from pathlib import Path
 from base64 import b64encode
 import json
+import re
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from edition import EDITION
@@ -19,6 +20,12 @@ def assets(pattern):
         {p.stem: b64encode(p.read_bytes()).decode() for p in sorted(root.glob(pattern))}
     )
 
+
+# A missing voice would otherwise leave a silent question.
+spoken = set(re.findall(r"^  (\w+): [\d.]+,$", read("sound.js"), re.M))
+recorded = {p.stem for p in root.glob("audio/*.mp3")}
+if not spoken or spoken != recorded:
+    raise SystemExit(f"Speech files don't match sound.js: {sorted(spoken ^ recorded)}")
 
 code = "\n".join(read(name + ".js") for name in ("art", "arena", "sound", "lesson", "count", "race", "game"))
 html = (

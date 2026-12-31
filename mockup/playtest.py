@@ -4,6 +4,7 @@ import argparse
 import socket
 import subprocess
 import sys
+import time
 from itertools import permutations
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -52,13 +53,22 @@ def test_game(page, url, installed=False):
             painted.push({text: String(text), at: spot(this, x, y), alpha: this.globalAlpha});
             return fill.apply(this, arguments);
         };
-        addEventListener('DOMContentLoaded', () => {
-            const plain = dot;
-            dot = (x, y, r, color) => {
-                painted.push({dot: color, at: spot(c, x, y)});
-                plain(x, y, r, color);
-            };
-        });
+        // Filled circles count only once they are really filled.
+        let circle = null;
+        const {ellipse, beginPath} = CanvasRenderingContext2D.prototype;
+        const fillPath = CanvasRenderingContext2D.prototype.fill;
+        CanvasRenderingContext2D.prototype.beginPath = function() {
+            circle = null;
+            return beginPath.apply(this, arguments);
+        };
+        CanvasRenderingContext2D.prototype.ellipse = function(x, y) {
+            circle = spot(this, x, y);
+            return ellipse.apply(this, arguments);
+        };
+        CanvasRenderingContext2D.prototype.fill = function() {
+            if (circle) painted.push({dot: this.fillStyle, at: circle});
+            return fillPath.apply(this, arguments);
+        };
     """)
     response = page.goto(url)
     if installed:
@@ -164,9 +174,15 @@ def test_game(page, url, installed=False):
         def check_total_positions():
             # In every order, each visible numeral sits in the middle of its own button.
             drawn_order = page.evaluate("counting.totals")
-            for order in permutations([2, 3, 5]):
-                page.evaluate("order => { counting.totals = order; resize(); }", list(order))
+            # Look at the round as dealt first, before the test moves anything.
+            for order in [None, *permutations([2, 3, 5])]:
+                if order:
+                    page.evaluate("order => { counting.totals = order; resize(); }", list(order))
+                order = order or drawn_order
                 drawn = repaint()
+                boxes = [page.locator(f"#total{n}").bounding_box() for n in order]
+                for a, b in zip(boxes, boxes[1:]):
+                    assert a["x"] + a["width"] < b["x"], "Totals overlap"
                 for n in order:
                     box = page.locator(f"#total{n}").bounding_box()
                     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -181,7 +197,10 @@ def test_game(page, url, installed=False):
             row = sorted({(p["at"][0], p["text"]) for p in drawn if p.get("text", "") in list("325+=")})
             assert [text for _, text in row] == list("3+2=5"), row
             blue, gold = page.evaluate("[blueDot, goldDot]")
-            frame = [p for p in drawn if "dot" in p]
+            frame = [p for p in drawn if p.get("dot") in (blue, gold)]
+            for p in [*frame, *(p for p in drawn if "text" in p)]:
+                x, y = p["at"]
+                assert 0 < x < args.width and 0 < y < args.height, "Drawn off the screen"
             spots = {(round(p["at"][0]), round(p["at"][1]), p["dot"]) for p in frame}
             # Three blue and two gold on the trucks, then 3, 2 and 3 + 2 under the numbers.
             assert sorted(color for *_, color in spots) == sorted([blue] * 9 + [gold] * 6), spots
@@ -349,11 +368,10 @@ def test_game(page, url, installed=False):
     print("PASS. Completed retry, only the initial document requested, clean console.")
 
 
-def test_recovery(page, url):
+def test_recovery(page):
     """Stop the sound clock and break loading. One tap must carry on from the same step."""
-    page.add_init_script("""
-        const fault = window.name;
-        window.name = '';
+    broken = """<script>
+        const fault = 'FAULT';
         if (fault === 'image') HTMLImageElement.prototype.decode = () => Promise.reject(Error('test'));
         if (fault === 'speech') {
             const decode = BaseAudioContext.prototype.decodeAudioData;
@@ -363,7 +381,19 @@ def test_recovery(page, url):
                 return decode.apply(this, args);
             };
         }
-    """)
+    </script>"""
+    document = game.read_text(encoding="utf8")
+    faults = []
+
+    def serve(route):
+        # A slow reload leaves the failed page on screen for a few more frames.
+        time.sleep(0.4)
+        fault = faults.pop() if faults else ""
+        head = "<!doctype html>\n" + broken.replace("FAULT", fault) if fault else ""
+        route.fulfill(content_type="text/html; charset=utf-8", body=head + document)
+
+    # Each fault lasts for one load, so a reload gets the untouched game.
+    page.route(RECOVERY, serve)
     page.set_default_timeout(20000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -375,8 +405,9 @@ def test_recovery(page, url):
         (page.click if args.desktop else page.tap)(selector)
 
     def load(fault=""):
-        page.evaluate("fault => { window.name = fault; }", fault)
-        page.goto(url)
+        if fault:
+            faults.append(fault)
+        page.goto(RECOVERY)
 
     def stop_clock(state, kept):
         wait(state)
@@ -434,6 +465,8 @@ def test_recovery(page, url):
     print("PASS. Recovered from three stopped clocks, failed pictures and failed speech.")
 
 
+# Never leaves the test: the page route answers it.
+RECOVERY = "http://game.test/"
 ADDRESS = f"http://127.0.0.1:8765/counting-{EDITION}/"
 game = Path(__file__).resolve().with_name("Showdown.html")
 package = game.with_name(f"GarageCounting{EDITION}.zip")
@@ -504,12 +537,12 @@ with TemporaryDirectory(prefix="garage-test-") as profile, sync_playwright() as 
         return route.abort()
 
     # The browser may look for a newer worker by itself. That address is on this device.
-    watch(context, [url, "data:,"] + ([ADDRESS + "worker.js"] if args.installed else []))
+    watch(context, [url, "data:,"] + ([RECOVERY] if args.recovery else []) + ([ADDRESS + "worker.js"] if args.installed else []))
     context.route("http://**/*", block_network)
     context.route("https://**/*", block_network)
     try:
         if args.recovery:
-            test_recovery(context.pages[0], url)
+            test_recovery(context.pages[0])
         else:
             test_game(context.pages[0], url, args.installed)
         unexpected = [address for address in traffic if not address.startswith("data:image/webp")]

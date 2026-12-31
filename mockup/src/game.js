@@ -119,7 +119,13 @@ function pause(action) {
 }
 function recover() {
   // A stalled context may never restart, so make a new one inside this tap and repeat the step.
-  openAudio();
+  try {
+    openAudio();
+  } catch (error) {
+    console.warn('Sound unavailable', error.message);
+    pause(recover);
+    return;
+  }
   if (state === 'race') launch();
   else enter(state, entryClip);
 }
@@ -128,7 +134,7 @@ function watchAudio() {
   const now = performance.now() / 1000,
     gap = Math.min(0.1, now - lastFrame);
   lastFrame = now;
-  if (!audio || onResume || ['start', 'warming', 'ready', 'end'].includes(state)) return;
+  if (!audio || onResume || document.hidden || ['start', 'warming', 'ready', 'end'].includes(state)) return;
   if (audio.currentTime !== heard) stalled = 0;
   else stalled += gap;
   heard = audio.currentTime;
@@ -252,7 +258,8 @@ function advance(t) {
 }
 function frame() {
   watchAudio();
-  if (onResume) {
+  // A failed start stays in 'loading' until the reload replaces the page.
+  if (onResume || state === 'loading') {
     const key = 'paused' + pressed;
     if (lastStill !== key) drawPaused();
     lastStill = key;

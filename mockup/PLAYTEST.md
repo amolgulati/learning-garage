@@ -4,7 +4,7 @@ Step 3, milestone 3 adds **Count** alongside **Read**. Choose either activity fr
 
 ## Start a private test
 
-Use the [adult setup and offline checklist](offline/Read-me.txt). The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting-2/` bookmark. Previous bookmarks keep their original games. Don't rely on a newer package replacing an installed copy at the same address. Raise `EDITION` in `edition.py` whenever the game changes. It names the ZIP, the address and the Home Screen app. Keep the archive for recovery. Test each device in landscape with the volume up.
+Build first with `python3 build.py`. Then follow `Read-me.txt` inside the ZIP. It is the adult setup and offline checklist with this edition's file name and address filled in. The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting-3/` bookmark. Previous bookmarks keep their original games. Don't rely on a newer package replacing an installed copy at the same address. Raise `EDITION` in `edition.py` whenever the game changes. It names the ZIP, the address and the Home Screen app. Keep the archive for recovery. Test each device in landscape with the volume up.
 
 The helper binds only to this device and only returns four fixed setup resources. The service worker contains the complete HTML. Installation checks its SHA-256 digest before activation. The setup page asks the active worker for the document, checks the returned bytes again, then reports readiness. Games use no separate asset cache and no network fallback. Browser-managed worker update checks can only reach the loopback address. Deleting website data or storage eviction may require repeating setup. Install separately inside the Home Screen app if you use that icon.
 
@@ -37,7 +37,7 @@ Keep observations private. A picture match can come from guessing, recognizing p
 
 ## Local development
 
-Run `python3 build.py` to assemble Showdown.html and GarageCounting2.zip with the Python standard library. Keep the existing artwork and speech files. Run these optional checks with Python Playwright and the named browsers installed, one at a time.
+Run `python3 build.py` to assemble Showdown.html and GarageCounting3.zip with the Python standard library. Keep the existing artwork and speech files. Run these optional checks with Python Playwright and the named browsers installed, one at a time.
 
 ```sh
 python3 playtest.py --installed
