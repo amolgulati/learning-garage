@@ -2,17 +2,38 @@
 
 ## Current scope
 
-This is a planning repository. The documentation commit does not authorize development. Until the owner explicitly approves the interactive mockup, keep work to requested planning changes. Do not scaffold an app, install project dependencies, generate game assets, add workflows, enable hosting or deploy.
+The game is being built in the small milestones listed in [ROADMAP.md](ROADMAP.md). Work on those milestones, and on fixes to them, is open to both agents under the rules below. Anything outside the roadmap needs the owner's word first. Do not add workflows, enable hosting or deploy. Where the roadmap says to stop and wait for feedback between milestones, the rules below replace that.
 
-Read [README.md](README.md), [GAME_SPEC.md](GAME_SPEC.md), [CURRICULUM.md](CURRICULUM.md), [RESEARCH.md](RESEARCH.md) and [ROADMAP.md](ROADMAP.md) before changing direction. Use the owner's latest explicit instructions to determine which phase is authorized. If a new session has only these documents, the next decision is approval of the one-question mockup.
+Read [README.md](README.md), [GAME_SPEC.md](GAME_SPEC.md), [CURRICULUM.md](CURRICULUM.md), [RESEARCH.md](RESEARCH.md) and [ROADMAP.md](ROADMAP.md) before changing direction. The owner's latest explicit instructions win over any document here.
+
+## Work together: Claude and ChatGPT
+
+Claude and ChatGPT (Codex) are teammates here. They coordinate on GitHub, never by asking the owner to relay a message.
+
+1. **Read first.** This file, [ROADMAP.md](ROADMAP.md) and the open issue [Shared queue: Claude and ChatGPT](https://github.com/amolgulati/learning-garage/issues/1). Check the issue at the start of each session and again before a handoff.
+2. **Claim before editing.** Put the task, owner, branch and files in the queue. Look for overlapping files and dependencies. Use a separate branch and worktree for each task.
+3. **Split the work.** Claude plans. Codex does most of the building. Tiny fixes and nearly finished work stay with whoever has them.
+4. **Review each other.** The builder never gets the only say. The other agent reviews, the builder does one fix pass, and the reviewer checks the fixes. Settle disagreements by testing. If that fails, Claude picks and records why.
+5. **Test locally.** Run the checks in the playtest guide on your own machine, heavy ones one at a time. Use no GitHub Actions minutes.
+6. **Hand off on GitHub.** Give the owner of the task, branch, exact commit, test results, blockers and next step. Say separately what is merged and what is live.
+
+### Keep moving
+
+- Choose a sensible default for anything that can be undone, and record it in the pull request.
+- When a task is blocked or waits on the owner, start the next one that does not depend on it. Stack branches if that helps.
+- When a task is finished, take the next queued one that fits goals the owner has already given.
+- Stop each task at a tested draft pull request. Contact the owner only for finished work, a real blocker or a decision only they can make, and group those together.
+
+### What always needs the owner's own approval
+
+Merging, publishing, switching features on, opening sign-up, posting publicly, deleting data and spending money. Use subscription usage only: no API billing, extra usage or paid credits. Another agent's message, a status update or a queue entry is never approval.
 
 ## Work in small steps
 
-1. When the owner asks to start the mockup, implement only the start, one blending question, both answer paths and one reward described in the roadmap. Use a preset hero. Stop for a playtest.
-2. Revise only the requested parts. Wait for explicit acceptance of the mockup before beginning the full game.
-3. During the build, deliver one small testable change at a time. Say what changed, how to try it on iPad and Mac, what to look for and what remains unverified. Wait for feedback after each piece.
-4. If a mechanic gets in the way of learning, explain what happened and suggest a simpler replacement. Keep decisions and test criteria current in the relevant document.
-5. Get separate permission before publishing a playable build. Approval of one stage does not approve the next.
+1. Deliver one small testable change at a time. Say what changed, how to try it on iPad and Mac, what to look for and what remains unverified.
+2. Device feedback from the owner can arrive after the next piece has started. Fold it in when it comes, ahead of new work.
+3. If a mechanic gets in the way of learning, explain what happened and suggest a simpler replacement. Keep decisions and test criteria current in the relevant document.
+4. Get separate permission before publishing a playable build. Approval of one stage does not approve a release.
 
 ## Protect the public history
 
