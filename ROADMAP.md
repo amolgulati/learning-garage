@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state on this branch — Step 3, milestone 3.** The [counting and reading playtest](mockup/PLAYTEST.md) is ready for device feedback. Stop here before adding any other milestone. Hosting and deployment remain separate decisions.
+**Current state — Step 3, milestone 3.** The [counting and reading playtest](mockup/PLAYTEST.md) is ready for device feedback. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
 
 ## Step 1 · Plan
 

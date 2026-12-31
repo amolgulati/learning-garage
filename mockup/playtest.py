@@ -128,6 +128,7 @@ def test_game(page, url, installed=False):
         def count_trucks(help_first=False):
             wait("arriving")
             assert page.evaluate("marked.size === 0 && !mistakes && !pointNext")
+            assert page.evaluate("[...counting.totals].sort().join() === '2,3,5'")
             assert not page.locator("button:visible").count()
             shot("Arriving")
             wait("counting")
@@ -159,6 +160,11 @@ def test_game(page, url, installed=False):
             wait("total")
             assert page.evaluate("marked.size === 5 && spoken.at(-1) === 'howMany'")
             shot("Total")
+            # The buttons follow the drawn order, left to right.
+            assert page.evaluate("""() => {
+                const left = counting.totals.map(n => controls['total' + n].getBoundingClientRect().x);
+                return left[0] < left[1] && left[1] < left[2];
+            }""")
             for label in ["3", "2", "5"]:
                 assert page.get_by_role("button", name=label, exact=True).is_enabled()
 
@@ -212,6 +218,12 @@ def test_game(page, url, installed=False):
         choose("Home")
         wait("start")
         assert page.get_by_role("button", name="Read", exact=True).is_visible()
+        # The answer reaches every position across rounds.
+        assert page.evaluate("""() => {
+            const seen = new Set();
+            for (let i = 0; i < 200; i++) { resetCount(); seen.add(counting.totals.indexOf(5)); }
+            return seen.size === 3;
+        }""")
         assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
         assert requests == [url], requests
         assert not errors, errors
@@ -272,7 +284,7 @@ def test_game(page, url, installed=False):
     print("PASS. Completed retry, only the initial document requested, clean console.")
 
 
-ADDRESS = "http://127.0.0.1:8765/counting/"
+ADDRESS = "http://127.0.0.1:8765/counting-2/"
 game = Path(__file__).resolve().with_name("Showdown.html")
 package = game.with_name("GarageCounting.zip")
 

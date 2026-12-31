@@ -1,6 +1,6 @@
 # Learning Garage
 
-**Step 3, milestone 3.** This branch contains the offline reading and counting playtest. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
+**Step 3, milestone 3.** The repository contains an offline reading and counting playtest. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
 
 A masked hero and a talking robot run a garage in a toy city. One morning, Dr. Goo covers the stadium in slime. To clear a ramp, the player blends the sounds on three letter trucks. To rescue the next truck, they work out how many are stranded. Then they tap **Launch** and send a monster truck through the slime.
 

@@ -14,7 +14,7 @@ their original games.
 2. In a-Shell mini, run this command
    python3 ~/Documents/GarageCounting.zip
 3. Keep a-Shell mini visible beside a regular Safari window. In Safari,
-   open http://127.0.0.1:8765/counting/ and wait for “Ready offline”.
+   open http://127.0.0.1:8765/counting-2/ and wait for “Ready offline”.
    Use Share → Add Bookmark. Keep using that same Safari profile.
 4. Optional Home Screen icon • Before tapping Play, use Share → Add to
    Home Screen. Enable Open as Web App if shown. Open the icon once with

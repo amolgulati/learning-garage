@@ -4,14 +4,14 @@ Step 3, milestone 3 adds **Count** alongside **Read**. Choose either activity fr
 
 ## Start a private test
 
-Use the [adult setup and offline checklist](offline/Read-me.txt). The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting/` bookmark. Previous bookmarks keep their original games. Keep the archive for recovery. Test each device in landscape with the volume up.
+Use the [adult setup and offline checklist](offline/Read-me.txt). The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting-2/` bookmark. Previous bookmarks keep their original games. An installed copy is not replaced by a newer package at the same address, so change `ROOT` in `offline/__main__.py` whenever the game changes. Keep the archive for recovery. Test each device in landscape with the volume up.
 
 The helper binds only to this device and only returns four fixed setup resources. The service worker contains the complete HTML. Installation checks its SHA-256 digest before activation. The setup page asks the active worker for the document, checks the returned bytes again, then reports readiness. Games use no separate asset cache and no network fallback. Browser-managed worker update checks can only reach the loopback address. Deleting website data or storage eviction may require repeating setup. Install separately inside the Home Screen app if you use that icon.
 
 ## Count
 
 1. Choose **Count**. Three trucks wait and two more drive in. Wait until they stop. Tap each truck in any order. Tapping a marked truck again should leave just one dot on it. Try the speaker. It should repeat only the current direction.
-2. Once all trucks have dots, choose **5**. Watch the groups light up in turn. The dots under **3 + 2 = 5** match the trucks. The picture stays up until **Launch**.
+2. Once all trucks have dots, choose **5**. The three numbers change places between rounds. Watch the groups light up in turn. The dots under **3 + 2 = 5** match the trucks. The picture stays up until **Launch**.
 3. Tap **Replay**. Pause for the offer of help or try the bulb. It points to an unmarked truck. After counting, the bulb demonstrates the count without using a retry. Choose **3**, watch the robot count aloud and then choose **2**. Follow the highlighted **5** and launch the same stunt.
 4. Observe whether the player counts each truck and recognizes the total. Taps alone cannot show what they said or how they arrived at five.
 
@@ -44,7 +44,7 @@ python3 playtest.py --installed --engine chromium --desktop --width 1366 --heigh
 python3 playtest.py --installed --engine chromium --desktop --width 1366 --height 768 --math
 ```
 
-The installed test runs the actual ZIP, waits for readiness, stops the helper, verifies that its port is closed and quits the browser. The file test opens the local document and quits. Both relaunch a new process with the same on-disk profile. Chromium starts in emulated offline mode. Playwright WebKit rejects even file and worker navigation in that mode, so the test sets a dead proxy, allows only the exact local entry point and enables offline emulation immediately after navigation. The installed test requires a service-worker response containing the exact game bytes. Reading runs check both questions, sixteen reading and reward clips, neutral replay, hints, retries, guidance and four launches. The `--math` runs check the fourteen added clips, duplicate taps, both distractors, guided and independent finishes, two launches, replay and the return home. Pass `--screens FOLDER` for captures.
+The installed test runs the actual ZIP, waits for readiness, stops the helper, verifies that its port is closed and quits the browser. The file test opens the local document and quits. Both relaunch a new process with the same on-disk profile. Chromium starts in emulated offline mode. Playwright WebKit rejects even file and worker navigation in that mode, so the test sets a dead proxy, allows only the exact local entry point and enables offline emulation immediately after navigation. The installed test requires a service-worker response containing the exact game bytes. Reading runs check both questions, sixteen reading and reward clips, neutral replay, hints, retries, guidance and four launches. The `--math` runs check the fourteen added clips, duplicate taps, both distractors, answer positions, guided and independent finishes, two launches, replay and the return home. Pass `--screens FOLDER` for captures.
 
 These tests simulate touch or pointer input on Linux. Repeat the checklist on physical devices to verify the iPad Python helper, Safari and Home Screen storage, audio output and behavior after a device restart.
 

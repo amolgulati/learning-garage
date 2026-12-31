@@ -19,6 +19,10 @@ function resetCount() {
   pointNext = offered = false;
   mistakes = 0;
   modelIndex = -1;
+  // Move the answer between rounds so its position never gives it away.
+  counting.totals = Math.random() < 0.5 ? [3, 2] : [2, 3];
+  counting.totals.splice(Math.floor(Math.random() * 3), 0, 5);
+  resize();
 }
 
 function updateCountControls() {
@@ -41,7 +45,7 @@ function updateCountControls() {
     el.hidden = !choosing;
     el.disabled = state === 'showFive' && n !== 5;
   }
-  document.querySelector('#status').textContent = tapping ? marked.size + ' trucks counted'
+  document.querySelector('#status').textContent = tapping ? marked.size + (marked.size === 1 ? ' truck' : ' trucks') + ' counted'
     : state === 'ready' && math ? '3 + 2 = 5' : '';
 }
 
@@ -155,6 +159,8 @@ function totalButton(n) {
   c.save();
   c.translate(x, y + (pressed === id ? 6 : 0));
   if (guide && n !== 5) c.globalAlpha = 0.42;
+  // Fade the choices while the robot counts, when they can't be tapped.
+  else if (['recount', 'modelCount'].includes(state)) c.globalAlpha = 0.67;
   const a = w / 2, b = h / 2;
   shadow(0, b + 5, a * 1.3, 21);
   if (guide && n === 5) rect(-a - 12, -b - 12, w + 24, h + 30, '#fff591', 40);

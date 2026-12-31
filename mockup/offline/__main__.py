@@ -9,7 +9,8 @@ from zipfile import ZipFile
 
 HOST, PORT = "127.0.0.1", 8765
 ADDRESS = f"{HOST}:{PORT}"
-ROOT = "/counting/"
+# Give every changed package a new path. An installed copy keeps answering at its old one.
+ROOT = "/counting-2/"
 
 
 def read_package():
