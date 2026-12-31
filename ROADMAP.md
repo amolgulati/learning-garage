@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state — Step 1, documentation only.** The next decision belongs to the project owner. Wait for an explicit request to begin the one-question mockup. Writing or publishing this plan does not authorize code, assets or deployment.
+**Current state — Step 3, milestone 4.** The [alternating turns playtest](mockup/PLAYTEST.md) is in review. Check both starting subjects and the switch after a guided finish on iPad and Mac. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
 
 ## Step 1 · Plan
 
@@ -42,7 +42,7 @@ These are milestones in the proposed order. Each can take several review cycles.
 | 1. Core play and offline startup | After adult setup, disconnect the network, close the browser and reopen. Check that the activity, voices and reward work on both devices. |
 | 2. Reading and voice support | Try a new word using taught sounds. Check that the spoken model fades and replay stays distinct from a hint. |
 | 3. Counting and addition | Count each stationary truck once and match the groups to a written expression. |
-| 4. Alternating turns | A reading retry stays on the same task. After its reward comes a math turn. |
+| 4. Alternating turns | Hints and retries stay on the same task. Next switches subjects after each stunt, including a guided finish. The house lets the player start fresh. |
 | 5. Adaptation and local progress | Use synthetic attempts across practice days. Check independent and aided responses, review, step back and local persistence. |
 | 6. Missions and showdowns | Try both lengths. Finish a slow, supported final turn and still win. |
 | 7. Hero, garage and collection | Choose a fictional name and colors. Earn an item, reopen and confirm it remains available locally. |

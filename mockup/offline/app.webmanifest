@@ -1,0 +1,11 @@
+{
+  "name": "Learning Garage Counting EDITION",
+  "short_name": "Garage Counting EDITION",
+  "id": "/counting-EDITION/",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#11204b",
+  "theme_color": "#11204b",
+  "icons": [{"src":"./icon.png","sizes":"512x512","type":"image/png"}]
+}
