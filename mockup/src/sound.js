@@ -35,21 +35,41 @@ const lengths = {
   secondGroup: 1.08,
   allTrucks: 2.43,
 };
+function openAudio() {
+  if (audio) audio.close().catch(() => {});
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  wakeAudio();
+}
+function wakeAudio() {
+  // Safari can refuse or never answer. watchAudio checks whether time really moves.
+  if (audio && audio.state !== 'running') audio.resume().catch(() => {});
+}
+function within(seconds, promise) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(Error('Took too long')), seconds * 1000)),
+  ]);
+}
+// True once every line of speech is ready. A later call only decodes what is missing.
 async function unlock() {
   try {
-    audio = new (window.AudioContext || window.webkitAudioContext)();
-    audio.resume();
-    noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    await Promise.all(
-      Object.keys(speech).map(async (key) => {
+    openAudio();
+    if (!noise) {
+      noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const missing = Object.keys(speech).filter((key) => !clips[key]);
+    await within(10, Promise.all(
+      missing.map(async (key) => {
         const bytes = Uint8Array.from(atob(speech[key]), (s) => s.charCodeAt(0));
         clips[key] = await audio.decodeAudioData(bytes.buffer);
       }),
-    );
+    ));
+    return true;
   } catch (error) {
     console.warn('Speech unavailable', error.message);
+    return false;
   }
 }
 function speak(name) {

@@ -1,27 +1,27 @@
 LEARNING GARAGE    •    OFFLINE SETUP
-The Great Slime Showdown   •   Counting edition
+The Great Slime Showdown   •   Counting edition EDITION
 
 MAC
-Extract GarageCounting.zip and keep Showdown.html in a local folder on the Mac.
+Extract GarageCountingEDITION.zip and keep Showdown.html in a local folder on the Mac.
 Open that file in Safari. You can quit the browser and open the file
 again with Wi-Fi off. No setup helper is needed.
 
 IPAD   •   ONCE PER DEVICE
 Use a new bookmark for this edition. Earlier bookmarks still open
 their original games.
-1. Install a-Shell mini and open it once. In Files, save GarageCounting.zip in
-   On My iPad → a-Shell mini. Keep the ZIP compressed and named GarageCounting.zip.
+1. Install a-Shell mini and open it once. In Files, save GarageCountingEDITION.zip in
+   On My iPad → a-Shell mini. Keep the ZIP compressed and named GarageCountingEDITION.zip.
 2. In a-Shell mini, run this command
-   python3 ~/Documents/GarageCounting.zip
+   python3 ~/Documents/GarageCountingEDITION.zip
 3. Keep a-Shell mini visible beside a regular Safari window. In Safari,
-   open http://127.0.0.1:8765/counting-2/ and wait for “Ready offline”.
+   open http://127.0.0.1:8765/counting-EDITION/ and wait for “Ready offline”.
    Use Share → Add Bookmark. Keep using that same Safari profile.
 4. Optional Home Screen icon • Before tapping Play, use Share → Add to
    Home Screen. Enable Open as Web App if shown. Open the icon once with
    the helper still running. Wait for “Ready offline” or the title screen.
    If needed, bring the helper beside the web app and reload.
 5. Stop the helper with Control-C or close a-Shell mini. It also stops
-   automatically after ten minutes. Keep GarageCounting.zip for recovery.
+   automatically after ten minutes. Keep GarageCountingEDITION.zip for recovery.
 
 The helper reads only the packaged game and setup files. It listens only
 on this device. You can disconnect from Wi-Fi before step 2. No Mac,

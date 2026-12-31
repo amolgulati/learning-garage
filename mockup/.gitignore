@@ -2,4 +2,5 @@
 /art/*.png
 /Garage.zip
 /GarageReading.zip
-/GarageCounting.zip
+/GarageCounting*.zip
+__pycache__/

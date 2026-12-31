@@ -4,10 +4,13 @@ import argparse
 import socket
 import subprocess
 import sys
+from itertools import permutations
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+from edition import EDITION
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--engine", choices=["webkit", "chromium"], default="webkit")
@@ -21,6 +24,9 @@ parser.add_argument("--desktop", action="store_true")
 parser.add_argument("--width", type=int, default=1180)
 parser.add_argument("--height", type=int, default=820)
 parser.add_argument("--math", action="store_true", help="Exercise the counting round instead of reading")
+parser.add_argument(
+    "--recovery", action="store_true", help="Exercise stopped sound and failed loading instead"
+)
 args = parser.parse_args()
 
 
@@ -33,6 +39,27 @@ def test_game(page, url, installed=False):
         lambda msg: errors.append(msg.text[:140]) if msg.type in ["warning", "error"] else None,
     )
     page.on("request", lambda req: requests.append(req.url[:140]))
+    # What the player can see: every numeral and dot painted on the canvas, in page coordinates.
+    page.add_init_script("""
+        window.painted = [];
+        const spot = (ctx, x, y) => {
+            const p = ctx.getTransform().transformPoint(new DOMPoint(x, y));
+            const box = ctx.canvas.getBoundingClientRect();
+            return [box.x + p.x * box.width / ctx.canvas.width, box.y + p.y * box.height / ctx.canvas.height];
+        };
+        const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function(text, x, y) {
+            painted.push({text: String(text), at: spot(this, x, y), alpha: this.globalAlpha});
+            return fill.apply(this, arguments);
+        };
+        addEventListener('DOMContentLoaded', () => {
+            const plain = dot;
+            dot = (x, y, r, color) => {
+                painted.push({dot: color, at: spot(c, x, y)});
+                plain(x, y, r, color);
+            };
+        });
+    """)
     response = page.goto(url)
     if installed:
         assert response.from_service_worker
@@ -64,6 +91,15 @@ def test_game(page, url, installed=False):
     def shot(name):
         if args.screens:
             page.screenshot(path=args.screens / (name + ".png"))
+
+    def repaint():
+        return page.evaluate("""() => new Promise(done => {
+            requestAnimationFrame(() => {
+                painted.length = 0;
+                lastStill = '';
+                requestAnimationFrame(() => requestAnimationFrame(() => done([...painted])));
+            });
+        })""")
 
     def reward(word):
         wait("open")
@@ -125,6 +161,31 @@ def test_game(page, url, installed=False):
             assert page.get_by_role("button", name=other).is_disabled()
 
     def check_count_round():
+        def check_total_positions():
+            # In every order, each visible numeral sits in the middle of its own button.
+            drawn_order = page.evaluate("counting.totals")
+            for order in permutations([2, 3, 5]):
+                page.evaluate("order => { counting.totals = order; resize(); }", list(order))
+                drawn = repaint()
+                for n in order:
+                    box = page.locator(f"#total{n}").bounding_box()
+                    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                    marks = [p for p in drawn if p.get("text") == str(n)]
+                    assert marks, f"{n} is not visible"
+                    for p in marks:
+                        assert p["alpha"] == 1 and abs(p["at"][0] - x) < 2 and abs(p["at"][1] - y) < 2, p
+            page.evaluate("order => { counting.totals = order; resize(); }", drawn_order)
+
+        def check_equation():
+            drawn = repaint()
+            row = sorted({(p["at"][0], p["text"]) for p in drawn if p.get("text", "") in list("325+=")})
+            assert [text for _, text in row] == list("3+2=5"), row
+            blue, gold = page.evaluate("[blueDot, goldDot]")
+            frame = [p for p in drawn if "dot" in p]
+            spots = {(round(p["at"][0]), round(p["at"][1]), p["dot"]) for p in frame}
+            # Three blue and two gold on the trucks, then 3, 2 and 3 + 2 under the numbers.
+            assert sorted(color for *_, color in spots) == sorted([blue] * 9 + [gold] * 6), spots
+
         def count_trucks(help_first=False):
             wait("arriving")
             assert page.evaluate("marked.size === 0 && !mistakes && !pointNext")
@@ -160,11 +221,8 @@ def test_game(page, url, installed=False):
             wait("total")
             assert page.evaluate("marked.size === 5 && spoken.at(-1) === 'howMany'")
             shot("Total")
-            # The buttons follow the drawn order, left to right.
-            assert page.evaluate("""() => {
-                const left = counting.totals.map(n => controls['total' + n].getBoundingClientRect().x);
-                return left[0] < left[1] && left[1] < left[2];
-            }""")
+            check_total_positions()
+
             for label in ["3", "2", "5"]:
                 assert page.get_by_role("button", name=label, exact=True).is_enabled()
 
@@ -196,6 +254,7 @@ def test_game(page, url, installed=False):
             page.wait_for_timeout(650)
             assert page.evaluate("state === 'ready' && marked.size === 5")
             assert page.locator("#status").text_content() == "3 + 2 = 5"
+            check_equation()
             assert page.evaluate("spoken")[before:] == ["firstGroup", "secondGroup", "allTrucks"]
             shot("Equation")
             choose("Launch")
@@ -218,11 +277,17 @@ def test_game(page, url, installed=False):
         choose("Home")
         wait("start")
         assert page.get_by_role("button", name="Read", exact=True).is_visible()
-        # The answer reaches every position across rounds.
+        # The shuffle can produce all six orders.
         assert page.evaluate("""() => {
-            const seen = new Set();
-            for (let i = 0; i < 200; i++) { resetCount(); seen.add(counting.totals.indexOf(5)); }
-            return seen.size === 3;
+            const random = Math.random, seen = new Set();
+            for (const a of [0.2, 0.8]) for (const b of [0.1, 0.5, 0.9]) {
+                const values = [a, b];
+                Math.random = () => values.shift();
+                shuffleTotals();
+                seen.add(counting.totals.join());
+            }
+            Math.random = random;
+            return seen.size === 6;
         }""")
         assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
         assert requests == [url], requests
@@ -284,13 +349,112 @@ def test_game(page, url, installed=False):
     print("PASS. Completed retry, only the initial document requested, clean console.")
 
 
-ADDRESS = "http://127.0.0.1:8765/counting-2/"
+def test_recovery(page, url):
+    """Stop the sound clock and break loading. One tap must carry on from the same step."""
+    page.add_init_script("""
+        const fault = window.name;
+        window.name = '';
+        if (fault === 'image') HTMLImageElement.prototype.decode = () => Promise.reject(Error('test'));
+        if (fault === 'speech') {
+            const decode = BaseAudioContext.prototype.decodeAudioData;
+            let once = true;
+            BaseAudioContext.prototype.decodeAudioData = function(...args) {
+                if (once) { once = false; return Promise.reject(Error('test')); }
+                return decode.apply(this, args);
+            };
+        }
+    """)
+    page.set_default_timeout(20000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def wait(state):
+        page.wait_for_function("expected => state === expected", arg=state)
+
+    def tap(selector):
+        (page.click if args.desktop else page.tap)(selector)
+
+    def load(fault=""):
+        page.evaluate("fault => { window.name = fault; }", fault)
+        page.goto(url)
+
+    def stop_clock(state, kept):
+        wait(state)
+        before = page.evaluate(kept)
+        # The context still says it is running, as Safari can.
+        page.evaluate("""() => {
+            const at = audio.currentTime;
+            Object.defineProperty(audio, 'currentTime', {get: () => at});
+        }""")
+        page.locator("#resume").wait_for()
+        assert page.evaluate("audio.state") == "running"
+        assert page.locator("button:visible").count() == 1
+        tap("#resume")
+        wait(state)
+        assert page.evaluate(kept) == before, "Recovery changed the attempt"
+        assert not page.locator("#resume").is_visible()
+        print("Recovered", state, flush=True)
+
+    load("image")
+    page.locator("#resume").wait_for()
+    tap("#resume")
+    wait("start")
+    print("Recovered pictures", flush=True)
+
+    load("speech")
+    wait("start")
+    tap("#mainAction")
+    page.locator("#resume").wait_for()
+    assert page.evaluate("state === 'warming'")
+    tap("#resume")
+    wait("ask")
+    assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
+    print("Recovered speech", flush=True)
+
+    tap("#clue")
+    stop_clock("blend", "[retry, guideAfterModel, choices.left]")
+    wait("retry")
+    tap("#left" if page.evaluate("choices.left") == "sun" else "#right")
+    wait("ready")
+    tap("#mainAction")
+    stop_clock("race", "turn.word")
+    wait("end")
+
+    load()
+    wait("start")
+    tap("#count")
+    wait("counting")
+    for n in range(1, 6):
+        tap(f"#truck{n}")
+    tap("#total3")
+    stop_clock("modelCount", "[mistakes, marked.size, counting.totals]")
+    wait("tryAgain")
+    assert page.evaluate("mistakes === 1")
+    assert not errors, errors
+    print("PASS. Recovered from three stopped clocks, failed pictures and failed speech.")
+
+
+ADDRESS = f"http://127.0.0.1:8765/counting-{EDITION}/"
 game = Path(__file__).resolve().with_name("Showdown.html")
-package = game.with_name("GarageCounting.zip")
+package = game.with_name(f"GarageCounting{EDITION}.zip")
+
+
+traffic = []
+
+
+def watch(context, allowed):
+    # The whole browser context, including the service worker and requests that fail.
+    context.on("request", lambda req: traffic.append(req.url[:140]) if req.url not in allowed else None)
 
 
 def first_visit(context):
     page = context.pages[0]
+    watch(
+        context,
+        [ADDRESS + name for name in ("", "worker.js", "app.webmanifest", "icon.png")]
+        if args.installed
+        else [args.url, "data:,"],
+    )
     if args.installed:
         helper = subprocess.Popen([sys.executable, str(package)], stdout=subprocess.PIPE, text=True)
         try:
@@ -339,9 +503,16 @@ with TemporaryDirectory(prefix="garage-test-") as profile, sync_playwright() as 
             return route.continue_()
         return route.abort()
 
+    # The browser may look for a newer worker by itself. That address is on this device.
+    watch(context, [url, "data:,"] + ([ADDRESS + "worker.js"] if args.installed else []))
     context.route("http://**/*", block_network)
     context.route("https://**/*", block_network)
     try:
-        test_game(context.pages[0], url, args.installed)
+        if args.recovery:
+            test_recovery(context.pages[0], url)
+        else:
+            test_game(context.pages[0], url, args.installed)
+        unexpected = [address for address in traffic if not address.startswith("data:image/webp")]
+        assert not unexpected, unexpected
     finally:
         context.close()

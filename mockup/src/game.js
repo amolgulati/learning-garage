@@ -16,6 +16,12 @@ let state = 'loading',
 let crashed = false,
   landed = false,
   talking = false;
+// Set while the game waits for a tap to carry on after sound or loading trouble.
+let onResume = null,
+  entryClip,
+  heard = 0,
+  stalled = 0,
+  lastFrame = 0;
 function clock() {
   return audio ? audio.currentTime : performance.now() / 1000;
 }
@@ -42,6 +48,7 @@ function resize() {
   const s = Math.min(H / 744, 1.12);
   bounds.mainAction = [state === 'start' ? 429 : 640, H - 85, 376, 118];
   bounds.count = [851, H - 85, 376, 118];
+  bounds.resume = [640, H / 2, W, H];
   bounds.home = [100, H - 85, 110, 110];
   placeCountRound();
   bounds.speaker = [94, H * 0.38, 117, 117];
@@ -55,6 +62,10 @@ const buttons = { start: 'Read', ready: 'Launch' };
 function enter(next, clip) {
   const titleChange = (state === 'start') !== (next === 'start');
   state = next;
+  entryClip = clip;
+  onResume = null;
+  stalled = 0;
+  controls.resume.hidden = true;
   if (titleChange) resize();
   lastStill = '';
   duration = clip ? speak(clip) : 0;
@@ -84,13 +95,62 @@ async function begin(lesson = sun) {
   if (lesson === counting) resetCount();
   else prepare(sun);
   enter('warming');
-  if (!audio) await unlock();
+  // The lesson is spoken, so don't start it without its voices.
+  if ((!audio || Object.keys(clips).length < Object.keys(speech).length) && !(await unlock())) {
+    pause(() => begin(lesson));
+    return;
+  }
   if (lesson === counting) enter('arriving', 'join');
   else enter('intro', 'intro');
 }
+function launch() {
+  crashed = landed = talking = false;
+  enter('race');
+  rev();
+}
+// One large button for any trouble. It never counts as a try or a hint.
+function pause(action) {
+  onResume = action;
+  if (voice) voice.stop();
+  voice = null;
+  lastStill = '';
+  for (const el of Object.values(controls)) el.hidden = el !== controls.resume;
+  document.querySelector('#status').textContent = 'Paused';
+}
+function recover() {
+  // A stalled context may never restart, so make a new one inside this tap and repeat the step.
+  openAudio();
+  if (state === 'race') launch();
+  else enter(state, entryClip);
+}
+// Safari can report a running context whose clock has stopped. Every timed step waits on that clock.
+function watchAudio() {
+  const now = performance.now() / 1000,
+    gap = Math.min(0.1, now - lastFrame);
+  lastFrame = now;
+  if (!audio || onResume || ['start', 'warming', 'ready', 'end'].includes(state)) return;
+  if (audio.currentTime !== heard) stalled = 0;
+  else stalled += gap;
+  heard = audio.currentTime;
+  if (stalled > 1.5) pause(recover);
+}
+function drawPaused() {
+  background();
+  rect(0, 0, W, H, '#101d50b0');
+  const x = 640, y = H / 2 + (pressed === 'resume' ? 8 : 0);
+  oval(x, y + 10, 150, 150, navy);
+  oval(x, y, 150, 150, navy);
+  oval(x, y, 138, 138, gradient(y - 138, 276, '#fff76b', '#ffce13', '#ff9611'));
+  poly(navy, x - 42, y - 70, x + 78, y, x - 42, y + 70);
+}
 function activate(id) {
-  if (audio && audio.state !== 'running') audio.resume();
-  if (id === 'count') begin(counting);
+  wakeAudio();
+  if (id === 'resume') {
+    const action = onResume;
+    onResume = null;
+    controls.resume.hidden = true;
+    action();
+  } else if (id === 'count') begin(counting);
   else if (id === 'home') enter('start');
   else if (id === 'mainAction') {
     if (state === 'end' && turn === sun) {
@@ -99,9 +159,7 @@ function activate(id) {
     } else if (state === 'end' && turn === counting) begin(counting);
     else if (state === 'start' || state === 'end') begin();
     else if (state === 'ready') {
-      crashed = landed = talking = false;
-      enter('race');
-      rev();
+      launch();
     }
   } else if (turn === counting) activateCount(id);
   else if (id === 'speaker') {
@@ -133,10 +191,10 @@ for (const event of ['pointerup', 'pointercancel', 'blur'])
 document.addEventListener('visibilitychange', () => {
   if (!audio) return;
   if (document.hidden) audio.suspend();
-  else audio.resume();
+  else wakeAudio();
 });
 document.addEventListener('pointerdown', () => {
-  if (audio && audio.state !== 'running') audio.resume();
+  wakeAudio();
 });
 function advance(t) {
   if (state === 'race') {
@@ -193,6 +251,14 @@ function advance(t) {
   }
 }
 function frame() {
+  watchAudio();
+  if (onResume) {
+    const key = 'paused' + pressed;
+    if (lastStill !== key) drawPaused();
+    lastStill = key;
+    requestAnimationFrame(frame);
+    return;
+  }
   advance(clock() - start);
   const t = Math.max(0, clock() - start);
   // Avoid repainting a still lesson on every display refresh.
@@ -213,15 +279,20 @@ function frame() {
   else lesson(t);
   requestAnimationFrame(frame);
 }
-Promise.all(
+within(20, Promise.all(
   Object.keys(images).map(async (id) => {
     const img = (art[id] = new Image());
     img.src = 'data:image/webp;base64,' + images[id];
     await img.decode();
   }),
+)).then(
+  () => enter('start'),
+  (error) => {
+    console.warn('Pictures unavailable', error.message);
+    pause(() => location.reload());
+  },
 ).then(() => {
   new ResizeObserver(resize).observe(main);
   resize();
-  enter('start');
   frame();
 });

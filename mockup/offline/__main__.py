@@ -1,4 +1,4 @@
-"""One-time on-device installer. Run 'python3 GarageCounting.zip' from its containing folder."""
+"""One-time on-device installer. Run 'python3 GarageCountingEDITION.zip' from its containing folder."""
 
 import hashlib
 import json
@@ -9,8 +9,8 @@ from zipfile import ZipFile
 
 HOST, PORT = "127.0.0.1", 8765
 ADDRESS = f"{HOST}:{PORT}"
-# Give every changed package a new path. An installed copy keeps answering at its old one.
-ROOT = "/counting-2/"
+# build.py fills in the edition. An installed copy keeps answering at its own address.
+ROOT = "/counting-EDITION/"
 
 
 def read_package():

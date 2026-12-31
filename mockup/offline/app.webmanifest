@@ -1,7 +1,7 @@
 {
-  "name": "Learning Garage Counting",
-  "short_name": "Garage Counting",
-  "id": "./",
+  "name": "Learning Garage Counting EDITION",
+  "short_name": "Garage Counting EDITION",
+  "id": "/counting-EDITION/",
   "scope": "./",
   "start_url": "./",
   "display": "standalone",

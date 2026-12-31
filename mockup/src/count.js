@@ -19,10 +19,14 @@ function resetCount() {
   pointNext = offered = false;
   mistakes = 0;
   modelIndex = -1;
-  // Move the answer between rounds so its position never gives it away.
+  // Move the answer between rounds so its position is no clue.
+  shuffleTotals();
+  resize();
+}
+
+function shuffleTotals() {
   counting.totals = Math.random() < 0.5 ? [3, 2] : [2, 3];
   counting.totals.splice(Math.floor(Math.random() * 3), 0, 5);
-  resize();
 }
 
 function updateCountControls() {

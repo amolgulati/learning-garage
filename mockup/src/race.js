@@ -78,6 +78,8 @@ function wall(t) {
       let vx = 60 + rng() * 650,
         vz = 60 + rng() * 370,
         spin = rng() * 12 - 6;
+      // Draw every random value before skipping a block, or the others change course.
+      const dripping = i === 5 || rng() < 0.38;
       const h = 62;
       const x = 1980 + j * 77 + vx * u,
         y = -h * (i + 0.5) - vz * u + 523 * u * u;
@@ -89,7 +91,7 @@ function wall(t) {
       rect(-37, -30, 74, 60, gradient(-30, 60, '#dccaff', '#9650f7', '#5927c9'), 10, '#4b169f', 3);
       rect(-31, -23, 61, 38, '#9e31e6', 8);
       rect(-27, -16, 46, 5, '#f7bfff', 3);
-      if (i === 5 || rng() < 0.38) {
+      if (dripping) {
         rect(-39, -35, 81, 18, '#ca51ff', 7);
         rect(-35, -33, 24, 45, '#ca51ff', 12);
         rect(9, -34, 15, 31, '#ca51ff', 8);

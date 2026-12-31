@@ -5,6 +5,8 @@ from base64 import b64encode
 import json
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from edition import EDITION
+
 root = Path(__file__).resolve().parent
 
 
@@ -27,11 +29,17 @@ html = (
 )
 (root / "Showdown.html").write_text(html, encoding="utf8")
 
+
+def packaged(name):
+    return (root / "offline" / name).read_text(encoding="utf8").replace("EDITION", EDITION)
+
+
 # The same archive unzips on a Mac or runs directly as a loopback installer
 # under a local Python interpreter on an iPad.
-with ZipFile(root / "GarageCounting.zip", "w", ZIP_DEFLATED) as bundle:
+with ZipFile(root / f"GarageCounting{EDITION}.zip", "w", ZIP_DEFLATED) as bundle:
     bundle.write(root / "Showdown.html", "Showdown.html")
-    bundle.write(root / "offline/__main__.py", "__main__.py")
-    bundle.write(root / "offline/Read-me.txt", "Read-me.txt")
-    for filename in ("app.webmanifest", "icon.png", "setup.html", "worker.js"):
-        bundle.write(root / "offline" / filename, "offline/" + filename)
+    bundle.write(root / "offline/icon.png", "offline/icon.png")
+    for filename in ("__main__.py", "Read-me.txt"):
+        bundle.writestr(filename, packaged(filename), ZIP_DEFLATED)
+    for filename in ("app.webmanifest", "setup.html", "worker.js"):
+        bundle.writestr("offline/" + filename, packaged(filename), ZIP_DEFLATED)
