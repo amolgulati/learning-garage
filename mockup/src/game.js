@@ -3,9 +3,23 @@ const controls = Object.fromEntries([...document.querySelectorAll('button')].map
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const bounds = {},
   choices = {};
-const sun = { word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide' };
-const run = { word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide' };
-let turn = sun,
+const sun = {
+  subject: 'reading', word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide',
+  begin() {
+    resetReading();
+    enter('intro', 'intro');
+  },
+};
+const run = {
+  subject: 'reading', word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide',
+  begin() {
+    resetReading();
+    enter('bridge', 'bridge');
+  },
+};
+const turns = { reading: [sun, run], math: [counting] };
+const positions = { reading: 0, math: 0 };
+let turn,
   guideAfterModel = false;
 let lastStill = '';
 let state = 'loading',
@@ -58,7 +72,7 @@ function resize() {
   for (const id in controls) place(controls[id], bounds[id]);
   stadium();
 }
-const buttons = { start: 'Read', ready: 'Launch' };
+const buttons = { start: 'Read', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
   const titleChange = (state === 'start') !== (next === 'start');
   state = next;
@@ -71,7 +85,7 @@ function enter(next, clip) {
   duration = clip ? speak(clip) : 0;
   start = clock();
   const picking = ['ask', 'offer', 'retry', 'guide', 'repeating'].includes(next);
-  const label = next === 'end' ? (turn === sun ? 'Next' : 'Replay') : buttons[next];
+  const label = buttons[next];
   controls.count.hidden = next !== 'start';
   controls.home.hidden = next !== 'end';
   controls.mainAction.hidden = !label;
@@ -85,23 +99,37 @@ function enter(next, clip) {
   }
   updateCountControls();
 }
-function prepare(lesson) {
-  turn = lesson;
+function resetReading() {
   retry = guideAfterModel = false;
   choices.left = Math.random() < 0.5 ? turn.word : turn.other;
   choices.right = choices.left === turn.word ? turn.other : turn.word;
 }
-async function begin(lesson = sun) {
-  if (lesson === counting) resetCount();
-  else prepare(sun);
+function firstTurn(subject) {
+  positions.reading = positions.math = 0;
+  takeTurn(subject);
+}
+function nextTurn() {
+  takeTurn(turn.subject === 'reading' ? 'math' : 'reading');
+}
+function takeTurn(subject) {
+  const list = turns[subject];
+  const index = positions[subject];
+  positions[subject] = (index + 1) % list.length;
+  begin(list[index]);
+}
+async function begin(activity) {
+  turn = activity;
   enter('warming');
   // The lesson is spoken, so don't start it without its voices.
   if ((!audio || Object.keys(clips).length < Object.keys(speech).length) && !(await unlock())) {
-    pause(() => begin(lesson));
+    pause(() => begin(activity));
     return;
   }
-  if (lesson === counting) enter('arriving', 'join');
-  else enter('intro', 'intro');
+  activity.begin();
+}
+function ready() {
+  enter('ready');
+  chime([523, 784]);
 }
 function launch() {
   crashed = landed = talking = false;
@@ -156,17 +184,12 @@ function activate(id) {
     onResume = null;
     controls.resume.hidden = true;
     action();
-  } else if (id === 'count') begin(counting);
+  } else if (id === 'count') firstTurn('math');
   else if (id === 'home') enter('start');
   else if (id === 'mainAction') {
-    if (state === 'end' && turn === sun) {
-      prepare(run);
-      enter('bridge', 'bridge');
-    } else if (state === 'end' && turn === counting) begin(counting);
-    else if (state === 'start' || state === 'end') begin();
-    else if (state === 'ready') {
-      launch();
-    }
+    if (state === 'start') firstTurn('reading');
+    else if (state === 'end') nextTurn();
+    else if (state === 'ready') launch();
   } else if (turn === counting) activateCount(id);
   else if (id === 'speaker') {
     enter(state === 'guide' ? 'guide' : 'repeating', turn.prompt);
@@ -251,8 +274,7 @@ function advance(t) {
       enter(retry ? 'retry' : 'ask');
       break;
     case 'open':
-      enter('ready');
-      chime([523, 784]);
+      ready();
       break;
   }
 }

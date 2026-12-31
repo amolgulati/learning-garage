@@ -25,26 +25,29 @@ their original games.
 
 The helper reads only the packaged game and setup files. It listens only
 on this device. You can disconnect from Wi-Fi before step 2. No Mac,
-Internet connection or running helper is needed to replay after setup.
+Internet connection or running helper is needed to play after setup.
 
 CHECK OFFLINE REOPENING
 • Stop setup, disable Wi-Fi and cellular, close the game tab and quit
   Safari or the Home Screen app. Reopen from your bookmark, icon or Mac
   file. Read and Count should appear without the setup window.
+• Turn up the volume. After each stunt, look for Next and the house.
+  Next switches subjects. The house lets you start over.
 • Tap Count. When the trucks stop, tap each truck. Tap the same
   truck twice and check that only one dot appears for it. Choose
   5, watch the groups match 3 + 2 = 5 and press Launch.
-• Tap Replay. Try the light bulb, finish counting, choose 3 and then
-  2. Tap the highlighted 5. Check for the same stunt. Tap the house
-  to return to Read and Count.
-• With volume up, tap Read. Try the speaker on both turns. It should
-  repeat just the directions. Choose the sun, Launch, then Next.
-  Listen for the start of “robot”. Let the child try the new word
-  unaided. Choose the running hero, Launch and Replay.
-• Try the bulb on either turn. Listen for connected sounds, then
-  the word at normal speed. Pick the other picture (sock or resting
-  hero) after the hint. Follow the highlighted gate and Launch.
-  Check that the same jump, smash and Dr. Goo reaction play.
+• Tap Next. Try the speaker. It should repeat just the directions.
+  Choose the sun, Launch, then Next. The trucks should have no dots.
+  Count them, choose 3, try the light bulb and then choose 2.
+  Tap the highlighted 5 and Launch. Check for the same stunt.
+• Tap the house, then Read. Check that the word is sun again.
+  Choose the sock. Listen for connected sounds, then the word at
+  normal speed. Try the bulb and choose the sock again. Follow the
+  highlighted gate and Launch. Watch for the same jump and smash.
+• Tap Next, count the trucks, choose 5, Launch and tap Next.
+  Listen for the start of “robot”. Both pictures should be available.
+  Try the speaker, choose the running hero and Launch. Next brings
+  back the trucks. After that stunt, Next starts sun again.
 
 IF IT DOESN'T OPEN
 Check the exact filename, Safari profile and bookmark address. A private

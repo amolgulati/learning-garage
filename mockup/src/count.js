@@ -1,5 +1,13 @@
 // One picture story. The player can visit the parked trucks in any order.
-const counting = { trucks: ['truck1', 'truck2', 'truck3', 'truck4', 'truck5'], totals: [3, 5, 2] };
+const counting = {
+  subject: 'math',
+  trucks: ['truck1', 'truck2', 'truck3', 'truck4', 'truck5'],
+  totals: [3, 5, 2],
+  begin() {
+    resetCount();
+    enter('arriving', 'join');
+  },
+};
 const numberClips = ['one', 'two', 'three', 'four', 'five'];
 const marked = new Set();
 let pointNext, offered, mistakes, modelIndex;
@@ -14,7 +22,6 @@ function placeCountRound() {
 }
 
 function resetCount() {
-  turn = counting;
   marked.clear();
   pointNext = offered = false;
   mistakes = 0;
@@ -110,8 +117,7 @@ function advanceCount(t) {
       enter('allTrucks', 'allTrucks');
       break;
     case 'allTrucks':
-      enter('ready');
-      chime([523, 784]);
+      ready();
       break;
   }
 }

@@ -208,6 +208,6 @@ function race(t) {
   if (state === 'end') {
     sprite('bot', 956, H * 0.24, 194, -0.14);
     homeButton();
-    action(turn === sun ? 'NEXT' : 'REPLAY', performance.now() / 1000);
+    action('NEXT', performance.now() / 1000);
   }
 }
