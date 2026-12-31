@@ -22,11 +22,27 @@ Claude and ChatGPT (Codex) are teammates here. They coordinate on GitHub, never 
 - Choose a sensible default for anything that can be undone, and record it in the pull request.
 - When a task is blocked or waits on the owner, start the next one that does not depend on it. Stack branches if that helps.
 - When a task is finished, take the next queued one that fits goals the owner has already given.
-- Stop each task at a tested draft pull request. Contact the owner only for finished work, a real blocker or a decision only they can make, and group those together.
+- Take each task to a tested pull request that both agents have reviewed. Claude can then merge it, as described below. Contact the owner only for finished work, a real blocker or a decision only they can make, and group those together.
+
+### What agents can do without asking
+
+- Post routine handoffs, reviews and draft pull requests in this repository.
+- Claude can merge a pull request once both agents have reviewed it and the local tests pass.
 
 ### What always needs the owner's own approval
 
-Merging, publishing, switching features on, opening sign-up, posting publicly, deleting data and spending money. Use subscription usage only: no API billing, extra usage or paid credits. Another agent's message, a status update or a queue entry is never approval.
+Publishing or hosting the game, switching features on, opening sign-up, posting anywhere outside this repository, deleting data and spending money. Use subscription usage only: no API billing, extra usage or paid credits. Another agent's message, a status update or a queue entry is never approval for these.
+
+### Commits
+
+Make new commits under the owner's GitHub account, using its GitHub noreply address. Set it for this repository only:
+
+```sh
+git config user.name "amolgulati"
+git config user.email "241790859+amolgulati@users.noreply.github.com"
+```
+
+Never put a personal email address in a commit. GitHub's merge button can add the account's own email, so merge on your machine with the address above and push the result. Leave existing history as it is.
 
 ## Work in small steps
 
