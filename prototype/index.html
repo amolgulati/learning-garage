@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Great Slime Showdown mockup</title>
+<meta name="claude:search" content="A playable mockup of a kids' learning game for touch, mouse or keyboard. Players fling a tire at the matching picture, fling it at letter blocks to build a word, drive a monster truck along numbers to add, then pull back and launch it through slime. Each finished mission unlocks a new racer or vehicle for the garage. Bright cartoon stadium.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@700&family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#17205c;color:#fff;font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+#fit{position:relative;width:min(100%,calc((100vh - 150px)*16/9));min-width:min(100%,560px);margin:auto;aspect-ratio:16/9;overflow:hidden;background:#1fb1ee}
+#stage{touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;position:absolute;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;background:linear-gradient(#0b8fdd,#6fdcff 62%)}
+#stage>*{position:absolute}
+.stand{left:0;right:0;top:330px;height:170px;background:radial-gradient(circle 9px,#ffd23f 95%,#0000) 0 0/52px 44px,radial-gradient(circle 9px,#ff6b4a 95%,#0000) 26px 22px/52px 44px,#26348a;border-top:16px solid #17205c}
+.dirt{left:0;right:0;top:500px;bottom:0;background:linear-gradient(#ff9d3c,#f0701f);border-top:14px solid #ffc864}
+img{display:block;pointer-events:none;user-select:none;-webkit-user-drag:none}
+#hero{width:190px;z-index:2}
+#say{left:150px;top:24px;max-width:700px;background:#fff;color:#17205c;border-radius:26px;padding:12px 26px;font:400 32px/1.2 'Lilita One',sans-serif;z-index:8}
+#bot{left:16px;top:8px;width:124px;z-index:8}
+.blk{width:150px;height:150px;border-radius:28px;background:#ff4f7b;border:8px solid #fff;display:grid;place-items:center;font:700 100px/1 Andika,sans-serif;padding-bottom:14px;transition:transform .3s,opacity .3s}
+.blk.near{transform:scale(1.1)}.blk.glow,.num.glow{background:#ffe14d;color:#17205c;box-shadow:0 0 0 12px #fff9}
+.blk.no{animation:no .4s}.blk.pop{transform:scale(2) rotate(20deg);opacity:0}
+@keyframes no{25%{transform:translateX(-14px)}75%{transform:translateX(14px)}}
+.slot{width:104px;height:104px;border-radius:22px;border:6px dashed #fff;display:grid;place-items:center;font:700 72px/1 Andika,sans-serif;padding-bottom:10px;background:#17205c66}
+.slot.on{background:#17205c;border-style:solid}.slot.lit{background:#ffe14d;color:#17205c}
+.num{width:116px;height:76px;border-radius:20px;background:#17205c;border:6px solid #fff;display:grid;place-items:center;font:700 46px/1 Andika,sans-serif;padding-bottom:6px}
+.num.on{background:#0aa36c}
+.tr{width:150px;transition:transform .9s}.tr b{position:absolute;left:0;top:12px;width:70%;text-align:center;font:700 52px Andika;color:#17205c;opacity:0}.tr.c b{opacity:1}
+#truck{width:430px;z-index:4;transform-origin:50% 100%}
+#goo{width:270px;z-index:3}
+.big{left:0;right:0;text-align:center;font:400 92px/1 'Lilita One',sans-serif;text-shadow:0 7px #17205c}
+button{font:400 19px/1.1 'Lilita One',sans-serif;color:#17205c;background:#ffe14d;border:0;border-radius:16px;min-height:58px;padding:8px;cursor:pointer;touch-action:manipulation}
+button small{display:block;font:600 13px Nunito,sans-serif;margin-top:3px}
+button:active{transform:translateY(2px)}button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 16px}
+nav button{background:#33419c;color:#fff;min-height:44px;font-size:16px;padding:8px 16px}nav [aria-pressed=true]{background:#fff;color:#17205c}
+p{max-width:760px;margin:0 auto;padding:0 16px 20px;text-align:center;font-size:15px}
+@media(max-width:600px){button{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.pic{width:210px;height:200px;background:#fff;border-color:#ff4f7b}.pic img{width:150px}
+#tire{width:130px;left:575px;top:530px;z-index:6}
+#band{left:0;top:0;width:1280px;height:720px;z-index:5;pointer-events:none}
+.dot{width:20px;height:20px;border-radius:50%;background:#fff;pointer-events:none}
+.blob{width:150px;height:130px;border-radius:52% 48% 45% 55%/60% 58% 42% 40%;background:radial-gradient(circle at 35% 28%,#e3b5ff 0 9%,#0000 10%),#9b45e8;border:7px solid #6a1fb8;z-index:5}
+.go{left:1050px;top:470px;width:200px;height:110px;font-size:40px;border:7px solid #fff;border-radius:30px;z-index:7;background:#ff4f7b;color:#fff}
+#crew{top:24px;background:#ffe14d;color:#17205c}
+.card{width:232px;height:268px;padding:6px;border-radius:32px;border:8px solid #fff;background:radial-gradient(#fff,var(--c) 72%);color:#17205c;z-index:6}.card img{width:204px;height:190px;object-fit:contain;margin:auto}.card b{font:400 28px/1.3 'Lilita One';display:block;background:#fff;border-radius:16px}
+.card.mine{border-color:#ffe14d;box-shadow:0 0 0 7px #17205c}.card.lock{background:#33419c;cursor:default}.lock img,.dark{filter:brightness(0) opacity(.75)}
+.rays{inset:0;background:repeating-conic-gradient(from 0deg at 50% 46%,#fff4 0 10deg,#0000 0 20deg),radial-gradient(circle at 50% 46%,#fff,var(--c) 55%)}
+#star{width:560px;height:480px;object-fit:contain;left:360px;top:95px;z-index:6}#say,#bot{z-index:9}
+.bit{width:26px;height:26px;border-radius:50%;z-index:9;pointer-events:none}
+.tr .goo{position:absolute;inset:0 8px 20px 0;border-radius:45% 55% 40% 60%;background:#9b45e8cc;border:5px solid #6a1fb8;transition:opacity .4s,transform .4s}.tr.free .goo{opacity:0;transform:scale(1.7)}
+.tr b{z-index:2}
+</style></head><body>
+<div id="fit"><div id="stage"></div></div>
+<nav id="nav"></nav>
+<p>Mockup of the new turns inside the existing game. Touch or mouse: drag, fling and tap. Keyboard: left and right arrows, then Space. New lines use your device's voice as a placeholder.</p>
+<script>{
+const $=i=>document.getElementById(i),stage=$('stage'),wait=ms=>new Promise(r=>setTimeout(r,ms)),all=s=>[...document.querySelectorAll(s)];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clips={};for(const n of['one','two','three','four','five','sun','slow','run','slowRun','goo'])clips[n]=new Audio(n+'.mp3');
+const words=['zero','one','two','three','four','five','six','seven'];
+let scene='title',at=1,busy=false,tok=0,run=0,sound=true,step=0,miss=0,pumps=0,last=[],drag=null,ac;
+// Short made-up sounds for actions. Speech is separate.
+function fx(a,b,d=.18,type='sine'){if(!sound)return;try{ac??=new AudioContext;ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+d);g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}catch{}}
+const add=h=>stage.insertAdjacentHTML('beforeend',h);
+function burst(x,y,colors=['#9b45e8','#c98bff',...me().c],n=16){if(calm)return;for(let i=0;i<n;i++){const e=document.createElement('div');e.className='bit';e.style.cssText=`left:${x}px;top:${y}px;background:${colors[i%colors.length]}`;stage.append(e);const a=Math.random()*6.3,r=90+Math.random()*190;e.animate([{transform:'none'},{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r+110}px) scale(.2)`}],{duration:650,easing:'cubic-bezier(.1,.7,.6,1)'}).onfinish=()=>e.remove()}}
+const ease=(e,frames,ms,easing='ease-in-out')=>e.animate(frames,{duration:calm?1:ms,easing,fill:'forwards'}).finished.catch(()=>{});
+const base=()=>`<div class="stand"></div><div class="dirt"></div><img id="bot" src="bot.webp" alt=""><div id="say" role="status"></div>`;
+function hush(){tok++;for(const c of Object.values(clips))c.pause();try{speechSynthesis.cancel()}catch{}}
+async function say(cap,seq){hush();const me=tok;last=[cap,seq];$('say').textContent=cap;
+ for(const s of seq){if(me!==tok)return;
+  if(typeof s==='string'){const c=clips[s];c.currentTime=0;if(sound)c.play().catch(()=>{});await wait((c.duration||1)*1000+80)}
+  else{if(sound)try{const u=new SpeechSynthesisUtterance(s.t);u.rate=.92;speechSynthesis.speak(u)}catch{}await wait(500+s.t.length*62)}}}
+const racers=[{id:'hero',name:'Captain',c:['#19c3d6','#ff6b2b','#fff']},{id:'rex',name:'Rex Rocket',c:['#12c25a','#ff5a2b','#ffe14d']},{id:'nova',name:'Nova Star',c:['#7a4bff','#ff5fb0','#9ff4ff']},{id:'cinder',name:'Cinder',c:['#ff5a2b','#ffb300','#3b3044']},{id:'volt',name:'Night Volt',c:['#ffd23f','#10131f','#e81035']}];
+const rides=[{id:'truck',name:'Big Blue',c:['#19c3d6','#ff6b2b','#fff']},{id:'dino',name:'Chomper',c:['#12c25a','#ff5a2b','#ffe14d']},{id:'star',name:'Star Jet',c:['#7a4bff','#ff5fb0','#9ff4ff']},{id:'lavat',name:'Lava Crusher',c:['#ff5a2b','#ffb300','#3b3044']},{id:'thunder',name:'Thunder',c:['#ffd23f','#10131f','#e81035']}];
+// One new racer or ride for each finished mission, always in this order.
+const prizes=[1,2,3,4].flatMap(i=>[racers[i],rides[i]]);
+// Only the number unlocked and the two choices are remembered, in this browser.
+let won=0,pick='hero',car='truck',peek=false;
+const open=q=>peek||q===racers[0]||q===rides[0]||prizes.indexOf(q)<won,me=()=>racers.find(q=>q.id===pick),my=()=>rides.find(q=>q.id===car);
+const reset=()=>{if(!open(me()))pick='hero';if(!open(my()))car='truck'};
+try{const v=JSON.parse(localStorage.getItem('garage')||'{}');won=Math.max(0,Math.min(8,v.won|0));pick=racers.find(q=>q.id===v.pick)?.id||'hero';car=rides.find(q=>q.id===v.car)?.id||'truck';reset()}catch{}
+const save=()=>{try{localStorage.setItem('garage',JSON.stringify({won,pick,car}))}catch{}};
+const spots=()=>scene==='pick'?[400,880]:[330,640,950],road=[130,280,430,580,730,880,1030],sets=[['n','r','s'],['u','s','r'],['s','u','n']],word='run';let gates=['sun','sock'];
+const aimed=()=>all('.blk').forEach((b,i)=>b.classList.toggle('near',i===at));
+const sling=()=>`<svg id="band" viewBox="0 0 1280 720"></svg><img id="tire" src="wheel.webp" alt="Tire"><img id="hero" src="${me().id}.webp" alt="${me().name}" style="left:130px;top:480px"><img id="goo" src="goo.webp" alt="Dr. Goo" style="left:1040px;top:420px;width:210px">`;
+function blocks(){all('.blk').forEach(b=>b.remove());sets[step].forEach((l,i)=>add(`<div class="blk" data-i="${i}" style="left:${spots()[i]-75}px;top:270px">${l}</div>`));aimed()}
+function band(x=640,y=595){const b=$('band');if(b)b.innerHTML=`<path d="M545 520 L${x} ${y} L735 520" fill="none" stroke="#17205c" stroke-width="16" stroke-linejoin="round"/><path d="M545 520V690M735 520V690" stroke="#8a3a12" stroke-width="26" stroke-linecap="round"/>`}
+const drive=()=>{$('truck').style.left=road[at]-120+'px';all('.num').forEach((n,i)=>n.classList.toggle('on',i===at))};
+const start={
+ title(){stage.innerHTML=base();add(`<div class="big" style="top:175px">The Great Slime Showdown</div><img id="truck" src="${my().id}.webp" alt="${my().name}" style="left:420px;top:350px"><img id="hero" src="${me().id}.webp" alt="${me().name}" style="left:170px;top:420px"><img id="goo" src="goo.webp" alt="Dr. Goo" style="left:930px;top:360px"><button class="go crew" id="crew">Garage</button>`);say('Tap your ride to start!',[{t:'Tap your ride to start!'}]);
+  if(!calm)$('truck').animate([{transform:'none'},{transform:'scale(1.04,.95)'},{transform:'none'}],{duration:900,iterations:Infinity})},
+ pick(){at=0;miss=0;gates=Math.random()<.5?['sun','sock']:['sock','sun'];stage.innerHTML=base();add(['s','u','n'].map((l,i)=>`<div class="slot on" style="left:${480+i*110}px;top:96px">${l}</div>`).join('')+sling());gates.forEach((g,i)=>add(`<div class="blk pic" data-i="${i}" style="left:${spots()[i]-105}px;top:236px"><img src="${g}.webp" alt="${g}"></div>`));band();aimed();
+  say('Read the word. Hit its picture!',[{t:'Slide the sounds together. Then fling the tire at the picture that matches!'}])},
+ read(){at=1;step=miss=0;stage.innerHTML=base();add(`<img src="run.webp" alt="run" style="left:300px;top:100px;width:150px">`+[0,1,2].map(i=>`<div class="slot" style="left:${480+i*120}px;top:122px"></div>`).join('')+sling());band();blocks();
+  say('Build the word! What sound comes first?',[{t:'Build the word'},'run',{t:'What sound comes first? Pull back the tire, and let go!'}])},
+ add(){at=2;miss=0;stage.innerHTML=base();add([0,1,2,3,4].map(i=>`<div class="tr" style="left:${190+i*158+(i>2?50:0)}px;top:130px;${i>2?'transform:translateX(900px)':''}"><img src="carrier.webp" alt="truck" width="150"><b>${i+1}</b></div>`).join('')+road.map((x,i)=>`<div class="num" data-i="${i}" style="left:${x-58}px;top:610px">${i+1}</div>`).join('')+`<img id="truck" src="${my().id}.webp" alt="${my().name}" style="width:240px;top:425px"><button class="go" id="go">Stomp!</button>`);drive();
+  const r=run;setTimeout(()=>{if(r===run)all('.tr').forEach(t=>t.style.transform='')},1700);
+  say('3 trucks. 2 more! How many now?',['three',{t:'trucks are here.'},'two',{t:'more drive in! Drive to how many there are now. Then stomp!'}])},
+ boss(){pumps=0;stage.innerHTML=base();add(`<img id="hero" src="${me().id}.webp" alt="${me().name}" style="left:40px;top:480px"><img id="truck" src="${my().id}.webp" alt="${my().name}" style="left:300px;top:330px;scale:.5"><img id="goo" src="goo.webp" alt="Dr. Goo" style="left:975px;top:380px">`);say('Pump it up! Tap your ride 5 times.',[{t:'Pump it up! Tap your ride'},'five',{t:'times!'}])},
+ crew(){stage.innerHTML=base();[racers,rides].forEach((row,k)=>row.forEach((q,i)=>{const o=open(q);add(`<button class="card ${o?'':'lock'} ${q===me()||q===my()?'mine':''}" data-r="${q.id}" ${o?'':'disabled'} aria-label="${o?q.name:k?'Locked ride':'Locked racer'}" style="left:${28+i*248}px;top:${150+k*282}px;--c:${q.c[0]}"><img src="${q.id}.webp" alt=""><b>${o?q.name:'?'}</b></button>`)}));add('<button class="go" id="play" style="top:22px">Play!</button>');say(won<8?'Pick a racer and a ride! Finish a mission to win more.':'Pick a racer and a ride! You have them all!',[{t:'Pick a racer, and a ride!'}])},
+ meet(){const q=prizes[won],r=run,ride=rides.includes(q);stage.innerHTML=base();stage.style.setProperty('--c',q.c[0]);add(`<div class="rays"></div><img id="star" class="dark" src="${q.id}.webp" alt="">`);const line=ride?'What is in the garage?':'Who is joining the crew?';say(line,[{t:line}]);
+  (async()=>{ease($('star'),[{transform:'scale(.6)'},{transform:'scale(.95) rotate(-4deg)'},{transform:'scale(.95) rotate(4deg)'},{transform:'scale(1)'}],1900);await wait(1900);if(r!==run)return;won++;if(ride)car=q.id;else pick=q.id;save();$('star').classList.remove('dark');ease($('star'),[{transform:'scale(1.35)'},{transform:'none'}],420,'cubic-bezier(.2,1.6,.5,1)');fx(260,1040,.5,'triangle');burst(640,330,q.c,50);add(`<div class="big" style="top:590px;z-index:9">${q.name}!</div>`);const got=ride?`You won ${q.name}!`:`${q.name} joined your crew!`;say(got,[{t:got}]);later('smash',3600)})()},
+ smash(){stage.innerHTML=base();add([[180,250],[400,430],[620,240],[830,420],[1040,250],[240,540],[600,540],[1000,560]].map(([x,y])=>`<div class="blob" style="left:${x}px;top:${y}px"></div>`).join(''));say('Free play! Smash all the slime!',[{t:'Free play! Smash all the slime!'}])}};
+function go(s){hush();run++;scene=s;busy=false;drag=null;start[s]();all('nav [data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s))}
+async function later(s,ms){const r=run;await wait(ms);if(r===run)go(s)}
+const throwing=()=>scene==='read'||scene==='pick';
+async function fling(from=[640,595]){if(busy||!throwing())return;busy=true;const r=run,t=$('tire'),b=all('.blk')[at],x=spots()[at];band();fx(180,700,.25,'triangle');
+ await ease(t,[{transform:`translate(${from[0]-640}px,${from[1]-595}px)`},{transform:`translate(${x-640}px,-250px) rotate(540deg) scale(.8)`}],330,'ease-out');if(r!==run)return;
+ const pic=scene==='pick',l=pic?gates[at]:sets[step][at],good=pic?'sun':word[step],slow=pic?'slow':'slowRun',ok=l===good;
+ if(ok){fx(300,60,.3,'square');burst(x,340,['#ff4f7b','#ffe14d','#fff']);b.classList.add('pop')}else{fx(160,110,.2);b.classList.add('no')}
+ await ease(t,[{transform:`translate(${x-640}px,-250px) scale(.8)`},{transform:`translate(${(x-640)*1.4}px,260px) rotate(-300deg)`}],380,'ease-in');if(r!==run)return;t.getAnimations().forEach(a=>a.cancel());
+ if(!ok){miss++;b.classList.remove('no');if(miss>1)all('.blk')[(pic?gates:sets[step]).indexOf(good)].classList.add('glow');say(miss>1?'Hit the bright one!':'Listen and try again.',miss>1?[slow,{t:'Hit the bright one!'}]:[{t:'Listen.'},slow,{t:'Try again!'}]);busy=false;return}
+ if(pic){$('goo').src='splat.webp';await say('Sun! You read it!',['slow','sun',{t:'You matched it!'}]);if(r===run)later('add',700);return}
+ const s=all('.slot')[step];s.textContent=l;s.classList.add('on');step++;miss=0;$('goo').src='splat.webp';await wait(350);if(r!==run)return;
+ if(step<3){$('goo').src='goo.webp';at=1;blocks();busy=false;say(step===1?'What comes next?':'What comes last?',[{t:'Smash! What comes '+(step===1?'next?':'last?')},'run']);return}
+ all('.blk').forEach(b=>b.remove());const m=say('You built it!',['slowRun','run',{t:'You built it!'}]);for(const s of all('.slot')){s.classList.add('lit');await wait(650);if(r!==run)return}await m;if(r===run)later('boss',900)}
+function driveTo(i){i=Math.max(0,Math.min(6,i));if(busy||i===at)return;at=i;drive();fx(90,130,.1,'sawtooth');all('.num').forEach(n=>n.classList.remove('glow'));say(String(i+1),i<5?[words[i+1]]:[{t:words[i+1]}])}
+async function stomp(){if(busy)return;busy=true;const r=run,ok=at===4;await ease($('truck'),[{transform:'none'},{transform:'translateY(-150px) rotate(-8deg)',offset:.55},{transform:'none'}],600);if(r!==run)return;fx(140,40,.35,'square');burst(road[at],600,['#ffc864','#fff']);
+ if(!ok&&++miss>1)all('.num')[4].classList.add('glow');say(ok?'5! Let’s check.':'Let’s count the trucks.',[]);
+ for(const [i,t] of all('.tr').entries()){t.classList.add('c');if(sound){const c=clips[words[i+1]];c.currentTime=0;c.play().catch(()=>{})}await wait(850);if(r!==run)return}
+ if(ok){await say('3 + 2 = 5',['three',{t:'and'},'two',{t:'make'},'five']);if(r===run)later('read',900);return}
+ all('.tr').forEach(t=>t.classList.remove('c'));say(miss>1?'Drive to the bright one!':'Drive to that number.',[{t:(miss>1?'Drive to the bright number':'Drive to that number')+', then stomp!'}]);busy=false}
+function pump(){if(pumps>=5)return;pumps++;$('truck').style.scale=.5+pumps*.12;fx(150+pumps*60,300+pumps*90,.16,'triangle');ease($('truck'),[{transform:'scale(1.15,.8)'},{transform:'none'}],220);say(String(pumps),[words[pumps]]);const r=run;if(pumps===5)setTimeout(()=>{if(r===run&&!busy)say('Pull it back and let go!',[{t:'Full power! Pull it back, and let go!'}])},1100)}
+async function launch(dx=-120){if(busy)return;busy=true;const r=run,t=$('truck');fx(70,420,.9,'sawtooth');say('Hey! My slime!',['goo']);
+ await ease(t,[{transform:`translate(${dx}px)`},{transform:'translate(330px,-210px) rotate(-16deg)',offset:.6},{transform:'translate(620px,0)'}],1000,'ease-in');if(r!==run)return;$('goo').src='splat.webp';burst(1080,480,undefined,40);fx(120,30,.5,'square');
+ await ease(t,[{transform:'translate(620px,0)'},{transform:'translate(1150px,0)'}],600,'ease-in');if(r!==run)return;add('<div class="big" style="top:250px;z-index:9">You did it!</div>');later(won<8?'meet':'smash',2300)}
+function pop(b){if(!b||b.dataset.x)return;b.dataset.x=1;const s=b.style;burst(parseInt(s.left)+75,parseInt(s.top)+65);fx(500,90,.2);b.remove();if(!all('.blob').length){say('All clean! Great job, Hero!',[{t:'All clean! Great job, Hero! All done!'}]);add(`<div class="big" style="top:280px">All clean!</div><img id="hero" src="${me().id}.webp" alt="${me().name}" style="left:545px;top:430px">`)}}
+const pt=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)*1280/r.width,(e.clientY-r.top)*720/r.height]};
+stage.onpointerdown=e=>{if(!e.isPrimary)return;const[x,y]=pt(e),hit=e.target;
+ if(hit.id==='go')return stomp();if(hit.closest('button'))return;stage.setPointerCapture(e.pointerId);
+ if(scene==='title'){if(x>380&&x<880&&y>320){fx(80,300,.5,'sawtooth');go('pick')}return}
+ if(scene==='smash'){drag={k:'smash'};pop(hit.closest('.blob'));return}if(busy)return;
+ if(throwing()){const b=hit.closest('.blk');if(b){at=+b.dataset.i;aimed();fling()}else if(Math.hypot(x-640,y-595)<130)drag={k:'tire',x,y,p:[640,595]}}
+ if(scene==='add'){const n=hit.closest('.num');if(n)driveTo(+n.dataset.i);else if(y>410&&Math.abs(x-road[at])<170)drag={k:'truck',o:x-road[at]}}
+ if(scene==='boss'&&x>230&&x<800&&y>300){if(pumps<5)pump();else drag={k:'pull',x,d:0}}};
+stage.onpointermove=e=>{if(!drag)return;const[x,y]=pt(e);
+ if(drag.k==='smash')pop(document.elementFromPoint(e.clientX,e.clientY)?.closest('.blob'));
+ if(drag.k==='truck')driveTo(Math.round((x-drag.o-130)/150));
+ if(drag.k==='pull'){drag.d=Math.max(-190,Math.min(0,x-drag.x));$('truck').style.transform=`translateX(${drag.d}px) scale(${1-drag.d/1400},${1+drag.d/1400})`}
+ if(drag.k==='tire'){let dx=x-drag.x,dy=y-drag.y;const m=Math.hypot(dx,dy),c=Math.min(1,110/(m||1));drag.p=[640+dx*c,595+dy*c];$('tire').style.transform=`translate(${dx*c}px,${dy*c}px)`;band(...drag.p);
+  // Pull back like a slingshot, or push towards a block. Both aim at the nearest one.
+  drag.live=m>35;if(drag.live){const s=dy<-12?1:-1,tx=640+s*dx/Math.max(18,Math.abs(dy))*250;at=spots().reduce((b,x,i,a)=>Math.abs(x-tx)<Math.abs(a[b]-tx)?i:b,0)}aimed();all('.dot').forEach(d=>d.remove());if(drag.live)for(let i=1;i<6;i++)add(`<div class="dot" style="left:${630+(spots()[at]-640)*i/6}px;top:${585-245*i/6}px"></div>`)}};
+stage.onpointerup=stage.onpointercancel=e=>{const d=drag;drag=null;all('.dot').forEach(d=>d.remove());if(!d)return;const ok=e.type==='pointerup';
+ if(d.k==='tire'){$('tire').style.transform='';band();if(ok&&d.live)fling(d.p)}
+ if(d.k==='pull'){$('truck').style.transform='';if(ok)launch(Math.min(d.d,-60))}};
+stage.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='go'&&!e.detail)stomp();if(b.id==='crew')go('crew');if(b.id==='play')go('title');if(b.dataset.r){if(rides.some(q=>q.id===b.dataset.r))car=b.dataset.r;else pick=b.dataset.r;if(!peek)save();fx(300,900,.3,'triangle');go('crew')}};
+function key(k){if(scene==='title')return k===' '&&go('pick');if(scene==='smash')return k===' '&&pop(all('.blob')[0]);const d=k==='ArrowLeft'?-1:k==='ArrowRight'?1:0;
+ if(throwing()&&!busy){if(d){at=Math.max(0,Math.min(spots().length-1,at+d));aimed()}else fling()}
+ if(scene==='add'){if(d)driveTo(at+d);else stomp()}if(scene==='boss'&&!d&&!busy){if(pumps<5)pump();else launch()}}
+addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight',' '].includes(e.key)||e.target.closest?.('button'))return;e.preventDefault();if(!e.repeat)key(e.key)});
+$('nav').innerHTML=[['title','Start'],['pick','1. Read and fling'],['add','2. Drive the numbers'],['read','3. Build a word'],['boss','Launch'],['meet','New unlock'],['smash','Free smash'],['crew','Garage']].map(([k,t])=>`<button data-s="${k}">${t}</button>`).join('')+'<button id="peek" aria-pressed="false">Show everything</button><button id="again">Hear it again</button><button id="mute" aria-pressed="false">Sound off</button>';
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s)go(b.dataset.s==='meet'&&won>7?'crew':b.dataset.s);else if(b.id==='peek'){peek=!peek;b.setAttribute('aria-pressed',peek);reset();go('crew')}else if(b.id==='again')say(...last);else{sound=!sound;b.setAttribute('aria-pressed',!sound);if(!sound)hush()}b.blur()};
+const ro=new ResizeObserver(()=>{stage.style.transform=`scale(${$('fit').clientWidth/1280})`});ro.observe($('fit'));
+go('title');
+}</script></body></html>
