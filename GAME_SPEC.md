@@ -4,7 +4,9 @@
 
 A player names an original masked hero, assembles a rescue crew and saves a toy city through reading and math. The clearest sign of success comes later, when the player uses a skill with a different word, a different arrangement of objects or real toys.
 
-The full design below is the destination. [The first mockup](ROADMAP.md#step-2-one-interactive-mockup) tests a single moment.
+The full design below is the destination. The [roadmap](ROADMAP.md) says what is built.
+
+**Choices made while building.** One mission a day with free play inside it, in place of two session types. An adult can allow another. A times-table question guards the grown-up page in place of a PIN, so there is nothing to forget. Racers are chosen from a collection, so no name is ever entered.
 
 ## First visit to the garage
 

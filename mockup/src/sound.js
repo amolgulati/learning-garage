@@ -3,57 +3,6 @@ let audio,
   voice,
   clips = {},
   noise;
-const lengths = {
-  intro: 5.37,
-  ask: 4.16,
-  help: 1.62,
-  again: 1.17,
-  hint: 1.03,
-  guide: 1.86,
-  success: 4.27,
-  goo: 2.59,
-  pump: 2.68,
-  pull: 2.86,
-  pick: 1.72,
-  whoJoins: 1.21,
-  whatRide: 1.12,
-  rex: 1.74,
-  nova: 1.56,
-  cinder: 1.34,
-  volt: 1.51,
-  dino: 0.95,
-  star: 1.25,
-  lavat: 1.21,
-  thunder: 0.89,
-  sun: 0.55,
-  slow: 2.2,
-  slowRun: 2.2,
-  run: 0.55,
-  runGuide: 2.13,
-  bridge: 2.8,
-  yourTurn: 3.29,
-  bulb: 1.25,
-  build: 0.71,
-  first: 1.33,
-  next: 0.86,
-  last: 0.92,
-  bright: 0.92,
-  built: 0.77,
-  join: 2.48,
-  touch: 1.98,
-  howMany: 3.75,
-  light: 1.58,
-  recount: 1.57,
-  one: 0.77,
-  two: 0.77,
-  three: 0.77,
-  four: 0.77,
-  five: 0.77,
-  pickFive: 1.88,
-  firstGroup: 1,
-  secondGroup: 1.05,
-  allTrucks: 2.53,
-};
 function openAudio() {
   if (audio) audio.close().catch(() => {});
   audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -79,7 +28,7 @@ async function unlock() {
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
     const missing = Object.keys(speech).filter((key) => !clips[key]);
-    await within(10, Promise.all(
+    await within(20, Promise.all(
       missing.map(async (key) => {
         const bytes = Uint8Array.from(atob(speech[key]), (s) => s.charCodeAt(0));
         clips[key] = await audio.decodeAudioData(bytes.buffer);

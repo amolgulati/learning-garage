@@ -9,6 +9,8 @@ function showdown() {
 
 function missionDone() {
   if (state === 'mystery' || state === 'reveal') return;
+  // Count the mission before the prize, so closing the game here can't win it twice.
+  countMission();
   // Keep the finishing racer in the corner, even when the prize is a new racer.
   const racer = selected(chosen.racer), lesson = turn;
   const item = earnItem();

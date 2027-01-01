@@ -101,27 +101,11 @@ function silhouette(picture) {
   return silhouettes.get(picture);
 }
 
-function garageButton() {
-  const [x, y, w] = bounds.garage;
-  c.save();
-  c.translate(x, y + (pressed === 'garage' ? 6 : 0));
-  rect(-w / 2, -48, w, 112, navy, 34);
-  rect(-w / 2, -54, w, 108, gradient(-54, 108, '#83ffff', '#22cafa', '#4491fd'), 34, navy, 7);
-  // A little car under a peaked roof.
-  poly(navy, -48, -22, 0, -46, 48, -22, 48, -15, 38, -15, 38, 12, -38, 12, -38, -15, -48, -15);
-  poly('#ffdc34', -26, 5, -17, -22, 17, -22, 26, 5);
-  poly('#a9f7ff', -15, -10, -12, -18, 12, -18, 15, -10);
-  rect(-28, -7, 56, 15, '#ffb520', 6);
-  for (const dx of [-19, 19]) oval(dx, 0, 5, 5, '#fff');
-  word('GARAGE', 0, 31, 112, 19, navy);
-  c.restore();
-}
-
 // The buttons follow reading order, with the five racers above the five rides.
 const bays = ['racer', 'ride'].flatMap(kind => collection.filter(item => itemKind(item) === kind));
 
 function openGarage() {
-  return warmUp(garageScreen);
+  begin(garageScreen);
 }
 
 const garageScreen = {

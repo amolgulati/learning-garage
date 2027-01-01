@@ -2,16 +2,6 @@ const main = document.querySelector('main');
 const controls = Object.fromEntries([...document.querySelectorAll('button')].map((b) => [b.id, b]));
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const bounds = {};
-const turns = {
-  reading: [
-    sun,
-    run,
-    buildWord({ word: 'sun', slow: 'slow', sounds: ['s', 'u', 'n'], times: [0, 0.64, 1.36], blocks: [['n', 's', 'r'], ['r', 'u', 's'], ['s', 'u', 'n']] }),
-    buildWord({ word: 'run', slow: 'slowRun', sounds: ['r', 'u', 'n'], times: [0, 0.64, 1.36], blocks: [['n', 'r', 's'], ['u', 's', 'r'], ['s', 'u', 'n']] }),
-  ],
-  math: [counting],
-};
-const positions = { reading: 0, math: 0 };
 let turn, pointer;
 const fingers = new Set();
 const pending = [];
@@ -50,9 +40,10 @@ function resize() {
     });
   }
   place(canvas, [640, H / 2, W, H]);
-  bounds.mainAction = [state === 'start' ? 429 : 640, H - 85, 376, 118];
-  bounds.count = [851, H - 85, 376, 118];
-  bounds.garage = [1160, H - 85, 152, 118];
+  bounds.mainAction = [640, H - 85, 376, 118];
+  bounds.garage = [930, H - 85, 118, 118];
+  bounds.grownups = [1216, 64, 84, 84];
+  bounds.skip = [640, H / 2, W, H];
   bounds.resume = [640, H / 2, W, H];
   bounds.home = [100, H - 85, 110, 110];
   bounds.speaker = [94, H * 0.38, 117, 117];
@@ -61,7 +52,7 @@ function resize() {
   for (const id in controls) if (bounds[id]) place(controls[id], bounds[id]);
   stadium();
 }
-const buttons = { start: 'Read', ready: 'Launch', end: 'Next' };
+const buttons = { start: 'Play', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
   cancelPointer();
   pending.length = 0;
@@ -74,9 +65,12 @@ function enter(next, clip) {
   lastStill = '';
   duration = clip ? speak(clip) : 0;
   start = clock();
-  const label = buttons[next];
-  controls.count.hidden = next !== 'start';
-  controls.garage.hidden = next !== 'start';
+  const home = next === 'start';
+  const label = home && dayFinished() ? 'Garage' : buttons[next];
+  controls.garage.hidden = !home || dayFinished();
+  controls.grownups.hidden = !home;
+  controls.skip.hidden = next !== 'scene';
+  holding = 0;
   controls.home.hidden = next !== 'end';
   controls.mainAction.hidden = !label;
   if (label) controls.mainAction.setAttribute('aria-label', label);
@@ -84,45 +78,37 @@ function enter(next, clip) {
   if (inLesson()) turn.controls();
 }
 function inLesson() {
-  return turn && !['start', 'warming', 'race', 'end'].includes(state);
+  return turn && !['start', 'warming', 'scene', 'race', 'end'].includes(state);
 }
-function firstTurn(subject) {
-  positions.reading = positions.math = 0;
-  takeTurn(subject);
-}
-function nextTurn() {
-  takeTurn(turn.subject === 'reading' ? 'math' : 'reading');
-}
-function takeTurn(subject) {
-  const list = turns[subject];
-  const index = positions[subject];
-  positions[subject] = (index + 1) % list.length;
-  begin(list[index]);
-}
-function begin(activity) {
-  return warmUp(activity);
-}
-async function warmUp(activity) {
-  turn = activity;
+// The lesson is spoken, so nothing starts without its voices.
+async function whenReady(action) {
   enter('warming');
-  // Both lessons and the garage can be the first gesture that opens sound.
   if ((!audio || Object.keys(clips).length < Object.keys(speech).length) && !(await unlock())) {
-    pause(() => warmUp(activity));
+    pause(() => whenReady(action));
     return;
   }
-  activity.begin();
+  action();
+}
+function begin(activity) {
+  turn = activity;
+  whenReady(() => activity.begin());
 }
 function ready() {
+  turnSolved();
   enter('ready');
   chime([523, 784]);
 }
 function launch() {
   if (missionLast) showdown();
-  else startRace(true);
+  else {
+    startRace(true);
+    // A little cheering from the robot, but not every time.
+    if (progress.mission.turns % 3 === 2) speak('keepGoing');
+  }
 }
+// An ordinary stunt is over. The mission carries on by itself.
 function finish() {
-  enter('end');
-  chime([523, 659, 784, 1047]);
+  nextTurn();
 }
 // One large button for any trouble. It never counts as a try or a hint.
 function pause(action) {
@@ -145,14 +131,14 @@ function recover() {
     return;
   }
   if (state === 'race') startRace(ordinary);
-  else if (state === 'start' || !turn.recover?.()) enter(state, entryClip);
+  else if (state === 'scene' || !turn?.recover?.()) enter(state, entryClip);
 }
 // Safari can report a running context whose clock has stopped. Every timed step waits on that clock.
 function watchAudio() {
   const now = performance.now() / 1000,
     gap = Math.min(0.1, now - lastFrame);
   lastFrame = now;
-  if (!audio || onResume || document.hidden || state === 'warming') return;
+  if (!audio || onResume || document.hidden || ['start', 'warming'].includes(state)) return;
   if (audio.currentTime !== heard) stalled = 0;
   else stalled += gap;
   heard = audio.currentTime;
@@ -183,16 +169,15 @@ function activate(id) {
     onResume = null;
     controls.resume.hidden = true;
     action();
-  } else if (id === 'garage') {
-    if (audio) submit(openGarage);
-    else openGarage();
-  } else if (id === 'count') firstTurn('math');
+  } else if (id === 'garage') openGarage();
+  else if (id === 'grownups') return;
+  else if (id === 'skip') submit(nextScene);
   else if (id === 'home') submit(() => {
     if (voice) voice.stop();
     goHome();
   });
   else if (id === 'mainAction') {
-    if (state === 'start') firstTurn('reading');
+    if (state === 'start') dayFinished() ? openGarage() : startMission();
     else if (state === 'end') submit(nextTurn);
     else if (state === 'ready') submit(launch);
   } else submit(() => {
@@ -222,12 +207,13 @@ function playing() {
 // A tap or key that finds the sound stopped only restarts it. Nothing else may come
 // of that gesture, even if the sound is back before the finger or key lifts.
 function onlyWakes() {
-  const stopped = audio && !onResume && !['warming', 'loading'].includes(state)
+  const stopped = audio && !onResume && !['start', 'warming', 'loading'].includes(state)
     && (audio.state !== 'running' || stalled > 0.1);
   wakeAudio();
   return stopped;
 }
 window.addEventListener('pointerdown', (event) => {
+  if (!report.hidden) return;
   const waking = onlyWakes();
   fingers.add(event.pointerId);
   cancelPointer();
@@ -236,6 +222,7 @@ window.addEventListener('pointerdown', (event) => {
   const [x, y] = point(event);
   const id = event.target.id;
   if (controls[id] && !controls[id].disabled) pressed = id;
+  if (pressed === 'grownups') holdGrownups();
   const drag = (event.target === canvas || id === 'ride') && playing() ? turn.drag?.(x, y) : null;
   if (drag) pressed = ''; // The drag handles a tap too. Ignore the following click.
   if (drag && event.isTrusted) canvas.setPointerCapture(event.pointerId);
@@ -282,11 +269,27 @@ for (const [id, el] of Object.entries(controls)) {
     // Native keyboard and accessibility clicks have no pointer tap to match.
     if (el.hidden || el.disabled || fingers.size || (event.detail && released !== id)) return;
     released = '';
+    // Holding needs a pointer. Keyboards and screen readers open the question directly.
+    if (id === 'grownups' && !event.detail) return askGrownUp();
     activate(id);
   });
 }
+// A long press opens the grown-up page. Lifting or sliding off early cancels it.
+function holdGrownups() {
+  const at = holding = performance.now();
+  setTimeout(() => {
+    if (holding !== at || pressed !== 'grownups' || state !== 'start') return;
+    cancelPointer();
+    fingers.clear();
+    holding = 0;
+    askGrownUp();
+  }, holdTime);
+}
+window.addEventListener('pointerup', () => (holding = 0));
+window.addEventListener('pointercancel', () => (holding = 0));
 const wakingKeys = new Set();
 window.addEventListener('keydown', (event) => {
+  if (!report.hidden) return;
   const presses = event.key === 'Enter' || event.key === ' ';
   if (onlyWakes() && (presses || inLesson() && turn.keys?.(event.key))) wakingKeys.add(event.key);
   // Holding a key never presses a button again, whatever happened since it went down.
@@ -310,7 +313,9 @@ document.addEventListener('visibilitychange', () => {
 });
 function advance(t) {
   if (state === 'race') advanceRace(t);
-  else if (inLesson() && state !== 'ready' && t >= duration) turn.advance(t);
+  else if (state === 'scene') {
+    if (sceneDone(t)) nextScene();
+  } else if (inLesson() && state !== 'ready' && t >= duration) turn.advance(t);
 }
 function frame() {
   watchAudio();
@@ -333,8 +338,13 @@ function frame() {
     return;
   }
   lastStill = key;
-  if (state === 'start' || state === 'warming') opening(quiet ? 0 : performance.now() / 1000);
-  else if (state === 'race' || state === 'end') race(t, { ordinary });
+  if (state === 'scene') drawScene(t);
+  else if (state === 'start') drawHome(quiet ? 0 : performance.now() / 1000);
+  else if (state === 'warming') opening(quiet ? 0 : performance.now() / 1000);
+  else if (state === 'race' || state === 'end') {
+    race(t, { ordinary });
+    machineBar(640, 52, 420);
+  }
   else turn.draw(t);
   requestAnimationFrame(frame);
 }
@@ -345,7 +355,10 @@ within(20, Promise.all(
     await img.decode();
   }),
 )).then(
-  () => enter('start'),
+  () => {
+    loadProgress();
+    enter('start');
+  },
   (error) => {
     console.warn('Pictures unavailable', error.message);
     pause(() => location.reload());

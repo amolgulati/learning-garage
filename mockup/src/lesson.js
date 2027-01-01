@@ -61,93 +61,107 @@ const slingPlay = {
   },
 };
 
-const reading = {
-  ...slingPlay,
-  targets: gates,
-  land: landTire,
-  subject: 'reading',
-  begin() {
-    retry = guideAfterModel = false;
-    aim = pull = shot = null;
-    choices.left = Math.random() < 0.5 ? this.word : this.other;
-    choices.right = choices.left === this.word ? this.other : this.word;
-    enter(this.intro, this.intro);
-  },
-  layout() {
-    const w = Math.min(312, H * 0.36);
-    bounds.left = [350, H * 0.605, w, w * 0.775];
-    bounds.right = [930, H * 0.605, w, w * 0.775];
-    bounds.tire = [640, H * 0.82, 132, 132];
-  },
-  controls() {
-    if (!['ask', 'offer', 'retry', 'guide', 'repeating'].includes(state)) return;
-    controls.speaker.hidden = false;
-    controls.clue.hidden = state === 'guide';
-    controls.clue.setAttribute('aria-label', 'Help me blend');
-    for (const id of gates) {
-      controls[id].hidden = false;
-      controls[id].disabled = state === 'guide' && choices[id] === this.other;
-      controls[id].setAttribute('aria-label', choices[id]);
-      if (state === 'guide' && !controls[id].disabled) aim = id;
-    }
-  },
-  activate(id) {
-    if (id === 'speaker') {
-      enter(state === 'guide' ? 'guide' : 'repeating', this.prompt);
-    } else if (id === 'clue') {
-      guideAfterModel = false;
-      aim = null;
-      enter('hint', 'hint');
-    } else fling(id);
-  },
-  advanceLesson(t) {
-    switch (state) {
-      case 'intro':
-      case 'bridge':
-        enter('ask', turn.prompt);
-        break;
-      case 'ask':
-        // Offer help once on an untouched question, with at least five quiet seconds first. Replay stays neutral.
-        if (duration && t >= Math.max(8, duration + 5)) enter('offer', 'bulb');
-        break;
-      case 'help':
-      case 'hint':
-        enter('blend', turn.model);
-        break;
-      case 'blend':
-        enter('natural', turn.word);
-        break;
-      case 'natural':
-        if (guideAfterModel) enter('guide', turn.guide);
-        else {
-          retry = true;
-          enter('retry', 'again');
-        }
-        break;
-      case 'repeating':
-        enter(retry ? 'retry' : 'ask');
-        break;
-      case 'open':
-        ready();
-        break;
-    }
-  },
-  still(t) {
-    return ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state)
-      || (state === 'offer' && t > duration);
-  },
-  draw(t) {
-    if (state === 'intro') opening(quiet ? 0 : performance.now() / 1000);
-    else if (state === 'ready') race(0);
-    else lesson(t);
-  },
-};
-const sun = {
-  ...reading, intro: 'intro', word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide',
-};
-const run = {
-  ...reading, intro: 'bridge', word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide',
-};
+// One word to read, as plain data. `others` holds one or two pictures that don't match.
+// With `model`, the robot reads the word once before the first try. `tip` adds a short
+// lesson to that, such as two letters making one sound.
+function readWord({ word, others, model = false, tip }) {
+  const sounds = spelling(word);
+  const targets = others.length === 1 ? gates : blocks;
+  return {
+    ...slingPlay,
+    subject: 'reading', word, sounds, targets, land: landTire,
+    begin() {
+      retry = guideAfterModel = false;
+      aim = pull = shot = null;
+      this.result = { first: true, help: false, guided: false };
+      this.prompt = askedToFling ? 'yourTurn' : 'ask';
+      askedToFling = true;
+      const row = shuffledBlocks([word, ...others]);
+      const pictures = Object.values(row).filter(Boolean);
+      targets.forEach((id, i) => (choices[id] = pictures[i]));
+      if (model) enter('watch', 'watchFirst');
+      else enter('ask', this.prompt);
+    },
+    layout() {
+      const three = targets.length === 3;
+      const w = three ? Math.min(280, H * 0.33) : Math.min(312, H * 0.36);
+      targets.forEach((id, i) => {
+        bounds[id] = [three ? 340 + i * 300 : 350 + i * 580, H * (three ? 0.583 : 0.605), w, w * 0.775];
+      });
+      bounds.tire = [640, H * 0.82, 132, 132];
+    },
+    controls() {
+      if (!['ask', 'offer', 'retry', 'guide', 'repeating'].includes(state)) return;
+      controls.speaker.hidden = false;
+      controls.clue.hidden = state === 'guide';
+      controls.clue.setAttribute('aria-label', 'Help me blend');
+      for (const id of targets) {
+        controls[id].hidden = false;
+        controls[id].disabled = state === 'guide' && choices[id] !== word;
+        controls[id].setAttribute('aria-label', choices[id]);
+        if (state === 'guide' && !controls[id].disabled) aim = id;
+      }
+    },
+    activate(id) {
+      if (id === 'speaker') {
+        enter(state === 'guide' ? 'guide' : 'repeating', this.prompt);
+      } else if (id === 'clue') {
+        guideAfterModel = false;
+        aim = null;
+        this.result.help = true;
+        this.result.first = false;
+        enter('hint', 'hint');
+      } else fling(id);
+    },
+    advanceLesson(t) {
+      switch (state) {
+        case 'watch':
+          if (tip) enter('tip', tip);
+          else enter('blend', 's_' + word);
+          break;
+        case 'tip':
+          enter('blend', 's_' + word);
+          break;
+        case 'ask':
+          // Offer help once on an untouched question, with at least five quiet seconds first. Replay stays neutral.
+          if (duration && t >= Math.max(8, duration + 5)) enter('offer', 'bulb');
+          break;
+        case 'help':
+        case 'hint':
+          enter('blend', 's_' + word);
+          break;
+        case 'blend':
+          enter('natural', 'w_' + word);
+          break;
+        case 'natural':
+          if (guideAfterModel) {
+            this.result.guided = true;
+            enter('guide', 'hitBright');
+          } else if (this.result.first) enter('ask', this.prompt);
+          else {
+            retry = true;
+            enter('retry', 'again');
+          }
+          break;
+        case 'repeating':
+          enter(retry ? 'retry' : 'ask');
+          break;
+        case 'open':
+          ready();
+          break;
+      }
+    },
+    still(t) {
+      return ['ask', 'help', 'hint', 'natural', 'retry', 'repeating', 'watch', 'tip'].includes(state)
+        || (state === 'offer' && t > duration);
+    },
+    draw(t) {
+      if (state === 'ready') race(0);
+      else lesson(t);
+    },
+  };
+}
+let askedToFling = false;
 
 function fling(id, from = { dx: 0, dy: 0 }) {
   if (!id || controls[id].disabled || controls[id].hidden) return;
@@ -158,9 +172,10 @@ function fling(id, from = { dx: 0, dy: 0 }) {
 }
 function landTire(id) {
   if (choices[id] === turn.word) {
-    enter('open', 'success');
+    enter('open', turn.result.guided ? 'youDidIt' : 'readIt');
     effect('sine', 430, 1100, 0.25, 0.085);
   } else {
+    turn.result.first = false;
     guideAfterModel = retry;
     enter(retry ? 'hint' : 'help', retry ? 'hint' : 'help');
   }
@@ -296,15 +311,7 @@ function gate(id, t) {
   rect(-154, -104, 308, 243, gradient(-104, 242, '#beeefa', '#ffffff', '#e3f5ff'));
   for (let j = -76; j < 136; j += 41) rect(-154, j, 308, 2, '#548dba17');
   shadow(0, 106, 93, 10, 0.21);
-  if (pic === 'run') {
-    for (const [x, y, len] of [
-      [-129, -23, 49],
-      [-114, -7, 42],
-      [-138, 10, 59],
-    ])
-      rect(x, y, len, 6, '#55b5e8', 3);
-  }
-  sprite(pic, 0, 9, pic === 'rest' ? 219 : 193, pic === 'sock' ? 0.23 : 0);
+  sprite(pic, 0, 9, 205, pic === 'sock' ? 0.23 : 0);
   c.restore();
   for (let d of [-1, 1]) {
     rect(179 * d - 7, -75, 14, 171, navy, 7);
@@ -328,11 +335,35 @@ function gate(id, t) {
   }
   c.restore();
 }
+// Letters as a child learns to write them, on a baseline at 24.
+const bowl = 'M21 2A21 22 0 1 1 -21 2A21 22 0 1 1 21 2';
 const strokes = {
-  s: 'M22 -26 C11 -37 -23 -35 -23 -15 C-23 4 24 -6 24 16 C24 36 -10 39 -24 26',
-  u: 'M-25 -32 V9 C-25 44 24 39 24 7 M24 -32 V32',
-  n: 'M-24 32 V-32 M-24 -7 C-24 -39 25 -44 25 -9 V32',
-  r: 'M-19 32 V-32 M-19 -7 Q-11 -35 19 -31',
+  a: bowl + 'M21 -20V24',
+  b: bowl + 'M-21 -46V24',
+  c: 'M18 -10A21 22 0 1 0 18 14',
+  d: bowl + 'M21 -46V24',
+  e: 'M-21 1H21A21 22 0 1 0 15 17',
+  f: 'M17 -41C2 -50 -6 -42 -6 -28V24M-20 -18H12',
+  g: bowl + 'M21 -20V28C21 50 -10 50 -19 39',
+  h: 'M-20 -46V24M-20 -2C-18 -24 20 -28 20 0V24',
+  i: 'M0 -18V24M0 -39V-38.9',
+  j: 'M6 -18V30C6 46 -8 47 -16 41M6 -39V-38.9',
+  k: 'M-18 -46V24M18 -20L-17 6M-5 -3L19 24',
+  l: 'M0 -46V24',
+  m: 'M-30 -20V24M-30 -3C-28 -24 0 -26 0 -1V24M0 -3C2 -24 30 -26 30 -1V24',
+  n: 'M-20 -20V24M-20 -2C-18 -24 20 -28 20 0V24',
+  o: bowl,
+  p: bowl + 'M-21 -20V46',
+  q: bowl + 'M21 -20V46',
+  r: 'M-14 -20V24M-14 0C-12 -17 2 -22 16 -18',
+  s: 'M17 -12C10 -24 -17 -23 -17 -9C-17 4 18 -1 18 13C18 28 -11 28 -18 15',
+  t: 'M-2 -40V10C-2 24 8 26 17 21M-17 -18H14',
+  u: 'M-20 -20V5C-20 30 18 28 20 5M20 -20V24',
+  v: 'M-20 -20L0 24L20 -20',
+  w: 'M-30 -20L-15 24L0 -14L15 24L30 -20',
+  x: 'M-18 -20L18 24M18 -20L-18 24',
+  y: 'M-20 -20L1 22M20 -20L-6 44',
+  z: 'M-18 -20H18L-18 24H19',
 };
 function carrier(letter, x, y, size, hot) {
   const road = y + size * 0.362;
@@ -360,75 +391,73 @@ function drawLetter(letters, x, y, scale) {
   c.translate(x, y);
   c.scale(scale * fit, scale * fit);
   c.lineWidth = 13;
-  c.lineCap = 'round';
+  c.lineCap = c.lineJoin = 'round';
   c.strokeStyle = navy;
-  c.translate(-33 * (letters.length - 1), 0);
+  c.translate(-29 * (letters.length - 1), 0);
   for (const letter of letters) {
     c.stroke(new Path2D(strokes[letter]));
-    c.translate(66, 0);
+    c.translate(58, 0);
   }
   c.restore();
 }
 // Which sound is being spoken. Each time is when that sound starts in the stretched clip.
-function blendIndex(t, times = [0, 0.64, 1.36]) {
+function blendIndex(t, times) {
   return times.filter((at) => t >= at).length - 1;
 }
 function lesson(t) {
   background();
   rect(0, 0, W, H, gradient(0, H, '#6fc7ffef', '#c4efffeb', '#16296036'));
-  const bridge = state === 'bridge';
-  const y = H * (bridge ? 0.47 : 0.221),
+  const { sounds, word, targets } = turn;
+  const n = sounds.length, times = marks[word];
+  const y = H * 0.221,
     s = Math.min(1.145, H / 751),
-    size = (bridge ? 420 : 257) * s;
+    size = (n === 3 ? 257 : 206) * s;
   const road = y + size * 0.362;
   rect(0, road - 28, W, 88, gradient(road - 28, 88, '#5a78af', '#283f7f', '#122856'));
   rect(0, road - 31, W, 5, '#ddf9ff');
   rect(0, road + 49, W, 5, '#4278dd');
   puddle(52, road + 12, 232, 40);
   puddle(1220, road + 7, 241, 51);
-  if (bridge) {
-    sprite('bot', 345, y - 20, 260 * s, -0.1);
-    carrier(turn.word[0], 719, y, size, t >= 1.83 && t < 2.36);
-    return;
-  }
   const moving = state === 'blend',
     grouped = ['guide', 'open', 'natural'].includes(state) || (!moving && retry);
-  const progress = grouped ? 1 : moving ? smooth(t / 1.56) : 0;
-  const spread = size + (1 - progress) * 65;
-  const lit = moving ? blendIndex(t) : state === 'natural' ? 3 : -1;
-  const center = 691;
+  const progress = grouped ? 1 : moving ? smooth(t / times[n - 1]) : 0;
+  const spread = size + (1 - progress) * (n === 3 ? 65 : 28);
+  const lit = moving ? blendIndex(t, times) : -1;
+  const center = 691, half = ((n - 1) / 2) * spread;
   const lineY = road + 26;
-  rect(center - spread - 40, lineY - 6, 2 * spread + 76, 12, '#91d5ff', 6);
-  poly(
-    '#91d5ff',
-    center + spread + 28,
-    lineY - 15,
-    center + spread + 61,
-    lineY,
-    center + spread + 28,
-    lineY + 15,
-  );
-  for (let i = 0; i < 3; i++) {
-    let x = center + (i - 1) * spread;
-    const hot = lit === i || lit === 3;
-    carrier(turn.word[i], x, y, size, hot);
+  rect(center - half - 40, lineY - 6, 2 * half + 76, 12, '#91d5ff', 6);
+  poly('#91d5ff', center + half + 28, lineY - 15, center + half + 61, lineY, center + half + 28, lineY + 15);
+  for (let i = 0; i < n; i++) {
+    const x = center - half + i * spread;
+    const silent = isSilent(word, i);
+    const hot = state === 'natural' || lit === i
+      || (state === 'tip' && (sounds[i].length > 1 || silent));
+    if (silent && state !== 'tip') c.globalAlpha = 0.62;
+    carrier(sounds[i], x, y, size, hot && !(silent && state === 'natural'));
+    c.globalAlpha = 1;
     if (hot) oval(x, lineY, 18, 18, '#ffcf1b');
     oval(x, lineY, hot ? 10 : 9, hot ? 10 : 9, 'white');
   }
   if (moving) {
-    let f = t < 0.64 ? t / 0.64 : t < 1.36 ? 1 + (t - 0.64) / 0.72 : 2 + (t - 1.36) / 0.84;
-    let x = center + Math.max(-1.23, Math.min(1.23, f - 1.5)) * spread;
-    rect(center - spread - 40, lineY - 5, Math.max(1, x - center + spread + 40), 10, '#ffe23d', 5);
+    const end = times[lit + 1] ?? duration;
+    const f = lit + clamp((t - times[lit]) / Math.max(0.1, end - times[lit]));
+    const x = Math.min(center + half + 28, center - half - 40 + f * spread);
+    rect(center - half - 40, lineY - 5, Math.max(1, x - center + half + 40), 10, '#ffe23d', 5);
     star(x, lineY, 18);
   }
   sprite('bot', 113, H * 0.162, Math.min(190, H * 0.234), -0.12);
   if (!controls.speaker.hidden) speaker();
   if (!controls.clue.hidden) bulb(t);
-  for (const id of gates) {
-    if (moving || state === 'natural') c.globalAlpha = 0.67;
-    if (state === 'guide' && choices[id] === turn.other) c.globalAlpha = 0.38;
+  for (const id of targets) {
+    if (moving || ['natural', 'watch', 'tip'].includes(state)) c.globalAlpha = 0.67;
+    if (state === 'guide' && choices[id] !== word) c.globalAlpha = 0.38;
     gate(id, t);
     c.globalAlpha = 1;
   }
   if (!controls.left.hidden || state === 'throwing') sling(t);
+}
+// The e in cake makes no sound of its own.
+function isSilent(word, i) {
+  const sounds = spelling(word);
+  return i === sounds.length - 1 && i > 2 && sounds[i] === 'e';
 }

@@ -396,6 +396,7 @@ def unlock(page, args, won, recover=False):
     for _ in range(3):
         press(page, args, args.width / 2, args.height * 0.4)
     page.keyboard.press("Space")
+    page.wait_for_function("() => prizeText.mystery")
     assert page.evaluate("prizeText.mystery") == "?"
     shot(page, args, item + "Mystery")
     wait(page, "reveal")

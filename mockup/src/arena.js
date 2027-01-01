@@ -20,7 +20,22 @@ function puddle(x, y, w, height) {
   }
   c.restore();
 }
+// The stadium changes with every day played: a clear day, sunset, night, then snow.
+const skies = [
+  { sky: ['#1587ef', '#43d3ff', '#ecfbff'], cloud: ['white', '#cff8ff'], city: ['#58bfe1', '#41adcf', '#9be0f2'],
+    floor: ['#829cce', '#5a73ac', '#30477e'] },
+  { sky: ['#5b3fc4', '#ff7a8a', '#ffd98a'], cloud: ['#ffe6d6', '#ffab9c'], city: ['#b0629f', '#964f8f', '#ffd17f'],
+    floor: ['#b08ac0', '#7a62a6', '#43397c'] },
+  { sky: ['#0d1550', '#2c3c9e', '#6d78d8'], cloud: ['#5a69bd', '#3f4c9f'], city: ['#26347f', '#1d2a6c', '#ffe27a'],
+    floor: ['#6273b8', '#435296', '#232f68'], stars: true },
+  { sky: ['#4f9fd8', '#a5dcf4', '#f6fdff'], cloud: ['white', '#e0effb'], city: ['#9cc9e2', '#86b7d5', '#e6f7ff'],
+    floor: ['#dcebfa', '#a9c2e4', '#6c87b8'], snow: true },
+];
+function todaysSky() {
+  return skies[progress ? progress.log.filter((x) => x.day < progress.mission.day).length % skies.length : 0];
+}
 function stadium() {
+  const look = todaysSky();
   const live = c;
   arena.width = canvas.width;
   arena.height = canvas.height;
@@ -28,7 +43,13 @@ function stadium() {
   c.scale(scale, scale);
   const random = seed(79),
     ground = H * 0.639;
-  rect(0, 0, W, H, gradient(0, ground, '#1587ef', '#43d3ff', '#ecfbff'));
+  rect(0, 0, W, H, gradient(0, ground, ...look.sky));
+  if (look.stars) {
+    const twinkle = seed(5);
+    for (let i = 0; i < 90; i++) oval(twinkle() * W, twinkle() * ground * 0.55, 1.5 + twinkle() * 2, 1.5 + twinkle() * 2, '#fff8d0');
+    oval(800, 92, 52, 52, '#fff3c4');
+    oval(778, 80, 44, 44, '#1b2569');
+  }
   for (let i = -7; i < 9; i++) {
     let a = i * 0.27;
     poly(
@@ -50,15 +71,15 @@ function stadium() {
       [33, 36],
       [76, 17],
     ]) {
-      oval(x + dx, y - r * 0.43, r, r * 0.72, gradient(y - r, 1.2 * r, 'white', '#cff8ff'));
+      oval(x + dx, y - r * 0.43, r, r * 0.72, gradient(y - r, 1.2 * r, ...look.cloud));
     }
   }
   for (let i = 0; i < 32; i++) {
     let x = i * 43,
       y = ground - 130 - random() * 125;
-    rect(x, y, 45, 270, '#58bfe1', 7);
-    rect(x + 34, y, 10, 260, '#41adcf', 4);
-    for (let j = 0; j < 5; j++) rect(x + 6, y + 10 + j * 15, 21, 6, '#9be0f2', 2);
+    rect(x, y, 45, 270, look.city[0], 7);
+    rect(x + 34, y, 10, 260, look.city[1], 4);
+    for (let j = 0; j < 5; j++) rect(x + 6, y + 10 + j * 15, 21, 6, look.city[2], 2);
   }
   const curve = (x) => -100 * Math.pow((x - 640) / 640, 2);
   const palette = ['#ff5976', '#ffb52a', '#1ce7de', '#fff', '#749afa', '#ff7832'];
@@ -121,7 +142,7 @@ function stadium() {
         y,
       );
   }
-  rect(0, ground, 1280, H - ground, gradient(ground, H - ground, '#829cce', '#5a73ac', '#30477e'));
+  rect(0, ground, 1280, H - ground, gradient(ground, H - ground, ...look.floor));
   rect(0, ground, 1280, 12, '#ebf8ff');
   for (let x = -1000; x < 2400; x += 160) {
     poly('#31468265', x, ground + 20, x + 3, ground + 20, 640 + (x - 640) * 2 + 7, H, 640 + (x - 640) * 2, H);
@@ -138,6 +159,13 @@ function stadium() {
   }
   for (let i = 0; i < 1000; i++)
     rect(random() * 1280, ground + random() * (H - ground), random() * 6, 1, '#ffffff35');
+  if (look.snow) {
+    const flakes = seed(11);
+    for (let i = 0; i < 170; i++) {
+      const r = 2 + flakes() * 4;
+      oval(flakes() * W, flakes() * H, r, r, '#ffffffc8');
+    }
+  }
   c = live;
 }
 function background() {
@@ -158,23 +186,19 @@ function opening(t) {
   puddle(1190, H * 0.91, 421, 101);
   puddle(1063, H * 0.731, 272, 69);
   puddle(654, H * 0.86, 224, 49);
-  drGoo(1120, H * 0.185 + 7 * Math.sin(t * 2), 210, t);
+  drGoo(1040, H * 0.175 + 7 * Math.sin(t * 2), 210, t);
   const width = Math.min(804, H * 0.999),
     x = 861,
     y = H * 0.845 - width * 0.326;
   shadow(x, H * 0.786, width * 0.53, 78, 0.92);
   shadow(x + width * 0.052, y + width * 0.346, width * 0.2, 23, 0.88);
   shadow(x - width * 0.317, y + width * 0.244, width * 0.165, 21, 0.78);
-  sprite('truck', x, y + Math.sin(t * 3) * 2, width, -0.045);
+  sprite(selected(chosen.ride).picture, x, y + Math.sin(t * 3) * 2, width, -0.045);
   shadow(303, H * 0.86, 184, 34);
-  sprite('hero', 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
+  sprite(selected(chosen.racer).picture, 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
   sprite('bot', 91, H * 0.49 + 7 * Math.sin(t * 2.7), 154, -0.16);
   logo(353, H * 0.202, Math.min(0.96, H / 910));
-  if (state === 'start') {
-    action('READ', t);
-    action('COUNT', t, 'count');
-    garageButton();
-  } else {
+  if (state === 'warming') {
     // A short voice indicator ties the introduction to the robot.
     c.save();
     c.translate(640, H - 85);
@@ -200,12 +224,7 @@ function action(label, t, id = 'mainAction') {
   rect(-a + 7, -b + 7, w - 14, b * 2 - 14, '#0000', b - 7, '#fff58c', 4);
   rect(-a + 40, -b + 9, w * 0.39, 5, '#fffde8', 3);
   const sx = -a + 63;
-  if (label === 'COUNT') {
-    for (const [dx, dy] of [[0, -15], [-16, 13], [16, 13]]) oval(sx + dx, dy, 10, 10, navy);
-  } else if (label === 'READ') {
-    for (const d of [-1, 1])
-      poly(navy, sx + d*3, -16, sx + d*26, -23, sx + d*26, 15, sx + d*3, 22);
-  } else {
+  {
     const dx = quiet ? 0 : Math.sin(t * 5) * 3;
     poly(navy, sx - 15 + dx, -24, sx + 23 + dx, 0, sx - 15 + dx, 24);
   }

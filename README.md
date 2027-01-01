@@ -1,10 +1,16 @@
 # Learning Garage
 
-**Step 3, Build a word.** In the offline playtest, match *sun* and *run* to pictures, then build each word one sound at a time. Fling the tire or tap a gate or letter block. Between reading turns, count the trucks, drive to a number from 1 to 7 and press **Stomp**. Drag the truck or tap a number to move. On a keyboard, use the arrow keys and Space.
+An offline game for early readers and counters. One mission a day, about 5 to 10 minutes.
 
-Choose **Read** or **Count** to go first. After each stunt, **Next** switches subjects and the house returns to the title. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
+Dr. Goo's machine is covering the stadium in slime. The player reads and builds words, counts, adds and takes away. Each answer launches a monster truck stunt and weakens the machine. At the end they pump up their ride, smash the slime and win a new racer or vehicle.
 
-A masked hero and a talking robot run a garage in a toy city. One morning, Dr. Goo covers the stadium in slime. To clear a ramp, the player blends the sounds on three letter trucks. To rescue the next truck, they work out how many are stranded. Then they tap **Launch** and send a monster truck through the slime.
+**It adjusts to the player.** The first turns find a starting level. After that, most turns practice the current step and some bring back older ones after 1, 3, 7, 14 and 30 days. A step opens the next one only after right answers without help on different days. There are 67 words in 8 reading steps, and 10 number steps up to 20.
+
+**It is kind.** No timers, lost lives or streaks. A player who needs help earns the same stunt and the same prize, and a grown-up page shows honestly what was done alone.
+
+**It is private.** Everything runs in one file on the device, with no accounts, analytics or network requests.
+
+Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). The game is not hosted anywhere.
 
 The goal is to help an early reader use a familiar skill in a new situation, from sounding out a new word to solving an addition story with real toys.
 
@@ -15,7 +21,7 @@ The goal is to help an early reader use a familiar skill in a new situation, fro
 | [Game specification](GAME_SPEC.md) | What does a player see, hear and do? How does a session end? |
 | [Learning progression](CURRICULUM.md) | What comes next in reading and math? What counts as independent progress? |
 | [Research notes](RESEARCH.md) | Which decisions have supporting evidence? What needs testing? |
-| [Roadmap](ROADMAP.md) | What fits in the first mockup? Where do we stop for feedback? |
+| [Roadmap](ROADMAP.md) | What is built, and what comes next? |
 | [Contributor instructions](AGENTS.md) | How should a future coding session protect privacy and stay in scope? |
 
 ## Design commitments
