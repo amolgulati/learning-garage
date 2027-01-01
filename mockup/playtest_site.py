@@ -86,7 +86,8 @@ def update(page, outcome):
     """One opening looks for a new version in the background. A later one plays it."""
     before = asked.count(outcome)
     reopen(page)
-    for _ in range(300):
+    # Chromium can hold an update back for about a minute after the first install.
+    for _ in range(900):
         if asked.count(outcome) > before:
             break
         page.wait_for_timeout(100)
