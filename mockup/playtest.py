@@ -212,7 +212,7 @@ def play_mission(page, seen, misses):
                 throw(page, target)
             else:
                 answer = plan["answer"]
-                stomp(page, (answer - 1 if answer % 10 > 1 else answer + 1) if miss else answer)
+                stomp(page, (answer - 1 if answer % 10 != 1 else answer + 1) if miss else answer)
             settle(page)
         else:
             page.wait_for_timeout(25)
