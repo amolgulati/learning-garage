@@ -99,9 +99,12 @@ function ready() {
   chime([523, 784]);
 }
 function launch() {
-  crashed = landed = talking = false;
-  enter('race');
-  rev();
+  if (missionLast) showdown();
+  else startRace(true);
+}
+// An ordinary stunt is over. The mission carries on by itself.
+function finish() {
+  nextTurn();
 }
 // One large button for any trouble. It never counts as a try or a hint.
 function pause(action) {
@@ -123,7 +126,7 @@ function recover() {
     pause(recover);
     return;
   }
-  if (state === 'race') launch();
+  if (state === 'race') startRace(ordinary);
   else if (state === 'scene' || !turn?.recover?.()) enter(state, entryClip);
 }
 // Safari can report a running context whose clock has stopped. Every timed step waits on that clock.
@@ -165,7 +168,10 @@ function activate(id) {
   } else if (id === 'garage') openGarage();
   else if (id === 'grownups') return;
   else if (id === 'skip') submit(nextScene);
-  else if (id === 'home') goHome();
+  else if (id === 'home') submit(() => {
+    if (voice) voice.stop();
+    goHome();
+  });
   else if (id === 'mainAction') {
     if (state === 'start') dayFinished() ? openGarage() : startMission();
     else if (state === 'end') submit(nextTurn);
@@ -213,7 +219,8 @@ window.addEventListener('pointerdown', (event) => {
   const id = event.target.id;
   if (controls[id] && !controls[id].disabled) pressed = id;
   if (pressed === 'grownups') holdGrownups();
-  const drag = event.target === canvas && playing() ? turn.drag?.(x, y) : null;
+  const drag = (event.target === canvas || id === 'ride') && playing() ? turn.drag?.(x, y) : null;
+  if (drag) pressed = ''; // The drag handles a tap too. Ignore the following click.
   if (drag && event.isTrusted) canvas.setPointerCapture(event.pointerId);
   pointer = { id: event.pointerId, x, y, drag };
 });
@@ -301,29 +308,10 @@ document.addEventListener('visibilitychange', () => {
   else wakeAudio();
 });
 function advance(t) {
-  if (state === 'race') {
-    if (t >= crash && !crashed) {
-      crashed = true;
-      smash();
-    }
-    if (t >= landing && !landed) {
-      landed = true;
-      effect('sine', 145, 29, 0.63, 0.38);
-    }
-    if (t >= landing + 0.32 && !talking) {
-      talking = true;
-      speak('goo');
-    }
-    if (t > 6.57) {
-      missionLast ? missionFinished() : nextTurn();
-    }
-    return;
-  }
-  if (state === 'scene') {
+  if (state === 'race') advanceRace(t);
+  else if (state === 'scene') {
     if (sceneDone(t)) nextScene();
-    return;
-  }
-  if (inLesson() && state !== 'ready' && t >= duration) turn.advance(t);
+  } else if (inLesson() && state !== 'ready' && t >= duration) turn.advance(t);
 }
 function frame() {
   watchAudio();
@@ -350,7 +338,7 @@ function frame() {
   else if (state === 'start') drawHome(quiet ? 0 : performance.now() / 1000);
   else if (state === 'warming') opening(quiet ? 0 : performance.now() / 1000);
   else if (state === 'race' || state === 'end') {
-    race(state === 'end' ? 7 : t);
+    race(t, { ordinary });
     machineBar(640, 52, 420);
   }
   else turn.draw(t);

@@ -82,13 +82,13 @@ function effect(type, start, end, duration, volume, delay = 0) {
 function chime(tones) {
   tones.forEach((hz, i) => effect('triangle', hz, hz, 0.65, 0.17, 0.115 * i));
 }
-function rev() {
+function rev(rate = 1) {
   for (let i = 0; i < 8; i++) {
-    effect('sawtooth', 41 + i * 9, 104 + i * 13, 0.48, 0.051, i * 0.193);
-    effect('noise', 300 + i * 125, 95, 0.59, 0.24, i * 0.193);
+    effect('sawtooth', 41 + i * 9, 104 + i * 13, 0.48 / rate, 0.051, i * 0.193 / rate);
+    effect('noise', 300 + i * 125, 95, 0.59 / rate, 0.24, i * 0.193 / rate);
   }
-  effect('noise', 340, 5400, 1.65, 0.22, 1.67);
-  effect('sine', 346, 1520, 1.05, 0.049, 1.72);
+  effect('noise', 340, 5400, 1.65 / rate, 0.22, 1.67 / rate);
+  effect('sine', 346, 1520, 1.05 / rate, 0.049, 1.72 / rate);
 }
 function smash() {
   effect('noise', 6800, 220, 0.84, 0.49);

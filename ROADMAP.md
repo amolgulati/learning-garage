@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state — Step 3, Build a word.** The [edition 7 playtest](mockup/PLAYTEST.md) keeps the alternating turns from milestone 4. Browser and device review are pending. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
+**Current state — Step 3, Build a word.** The [edition 8 playtest](mockup/PLAYTEST.md) keeps the alternating turns from milestone 4. Browser and device review are pending. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
 
 ### What to check in Build a word
 

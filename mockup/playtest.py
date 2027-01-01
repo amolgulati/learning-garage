@@ -187,6 +187,20 @@ def play_mission(page, seen, misses):
             wrong, answered = 0, None
             press(page, "#mainAction")
             page.wait_for_function("() => state !== 'ready'")
+        elif now["state"] == "pump":
+            if page.evaluate("state === 'pump' && turn.pumps < 5"):
+                page.keyboard.press("Space") if args.input == "keys" else press(page, "#ride")
+                settle(page)
+        elif now["state"] == "pull":
+            if args.input == "drag":
+                x, y = spot(page, "ride")
+                drag_to(page, (x, y), (x - 110, y))
+            elif args.input == "keys":
+                page.keyboard.press("Space")
+            else:
+                press(page, "#ride")
+            settle(page)
+            wait(page, "race")
         elif now["state"] in QUESTIONS and now["ready"] and now["steps"] != answered:
             if not plans or len(plans) <= turns:
                 plans.append(plan)
@@ -218,8 +232,10 @@ def test_mission(page, url):
         saved = page.evaluate("JSON.parse(localStorage.getItem(saveKey))")
         assert saved["mission"]["finished"] == 1 and saved["log"][-1]["turns"] == turns
         assert page.evaluate("dayFinished() && controls.mainAction.ariaLabel || controls.mainAction.getAttribute('aria-label')") == "Garage"
+        assert page.evaluate("chosen.won") == min(day + 1, 8), "Each mission unlocks one prize"
         page.reload()
         wait(page, "start")
+        assert page.evaluate("chosen.won") == min(day + 1, 8)
         assert page.evaluate("dayFinished()"), "Reloading forgot today's mission"
         assert page.evaluate("JSON.stringify(progress.learner)") == json.dumps(
             saved["learner"], separators=(",", ":"), ensure_ascii=False)

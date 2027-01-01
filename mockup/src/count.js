@@ -405,7 +405,7 @@ function numberRoad(story) {
   }
   const [x, cy, size] = bounds.driver;
   shadow(x, top - 6, size * 0.56, 12);
-  sprite('truck', x, cy, size);
+  sprite(selected(chosen.ride).picture, x, cy, size);
   if (controls.stomp.disabled) c.globalAlpha = 0.48;
   action('STOMP', 0, 'stomp');
   c.restore();

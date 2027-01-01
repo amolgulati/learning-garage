@@ -36,8 +36,8 @@ if missing:
     raise SystemExit(f"Words without a picture: {sorted(missing)}")
 
 code = "\n".join(read(name + ".js") for name in (
-    "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "count", "race",
-    "mission", "report", "crewStandIn", "game"
+    "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "count", "garage", "race",
+    "showdown", "mission", "report", "crewStandIn", "game"
 ))
 html = (
     read("shell.html")

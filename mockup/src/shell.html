@@ -11,7 +11,8 @@
 body { background:#11204b; margin:0; overflow:hidden; position:fixed; inset:0; }
 main {position:absolute; inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow:hidden}
 canvas,button { position:absolute; border:0; margin:0; padding:0; background:none }
-canvas { touch-action:none }
+canvas,#ride { touch-action:none }
+#ride { transform-origin:bottom center }
 button { cursor:pointer; border-radius:36px }
 button:focus-visible { outline:6px solid #fff; box-shadow:0 0 0 10px #102048 }
 button:disabled { cursor:default }
@@ -35,6 +36,7 @@ button:disabled { cursor:default }
 <button id="grownups" aria-label="For grown-ups. Press and hold" hidden></button>
 <button id="skip" aria-label="Skip" hidden></button>
 <button id="home" aria-label="Home" hidden></button>
+<button id="ride" hidden></button>
 <button id="speaker" aria-label="Hear the directions again" hidden></button>
 <button id="clue" aria-label="Help me blend" hidden></button>
 <button id="left" hidden></button>

@@ -151,14 +151,16 @@ function nextTurn() {
   levelName = '';
   playScenes(list, beginTurn);
 }
-// The machine is smashed and the prize has been shown.
-function missionFinished() {
+// The machine is smashed. Count it at once, before the prize is shown.
+function countMission() {
   const { mission } = progress;
   mission.finished++;
   mission.turns = mission.seconds = 0;
   mission.left = 1;
   missionLast = false;
   saveProgress();
+}
+function missionFinished() {
   playScenes([{ clip: 'gooBye', who: 'goo', beaten: true }, { clip: 'saved', who: 'bot', beaten: true }],
     () => startSmash());
 }
@@ -230,7 +232,7 @@ function drawScene(t) {
   drGoo(scene.beaten ? 900 : 930, (scene.beaten ? H * 0.5 : H * 0.62 - size * 0.61) - (goo ? talk : 0),
     scene.beaten ? 330 : goo ? 190 : 160, t, scene.beaten);
   shadow(330, H * 0.9, 184, 34);
-  sprite('hero', 330, H * 0.9 - Math.min(230, H * 0.27), Math.min(420, H * 0.49));
+  sprite(selected(chosen.racer).picture, 330, H * 0.9 - Math.min(230, H * 0.27), Math.min(420, H * 0.49));
   sprite('bot', 560, H * 0.34 - (goo ? 0 : talk), goo ? 130 : 190, -0.1);
   if (!scene.beaten) machineBar(640, H * 0.075, 520);
   if (scene.level) {

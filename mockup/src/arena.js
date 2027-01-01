@@ -165,9 +165,9 @@ function opening(t) {
   shadow(x, H * 0.786, width * 0.53, 78, 0.92);
   shadow(x + width * 0.052, y + width * 0.346, width * 0.2, 23, 0.88);
   shadow(x - width * 0.317, y + width * 0.244, width * 0.165, 21, 0.78);
-  sprite('truck', x, y + Math.sin(t * 3) * 2, width, -0.045);
+  sprite(selected(chosen.ride).picture, x, y + Math.sin(t * 3) * 2, width, -0.045);
   shadow(303, H * 0.86, 184, 34);
-  sprite('hero', 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
+  sprite(selected(chosen.racer).picture, 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
   sprite('bot', 91, H * 0.49 + 7 * Math.sin(t * 2.7), 154, -0.16);
   logo(353, H * 0.202, Math.min(0.96, H / 910));
   if (state === 'warming') {
