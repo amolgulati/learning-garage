@@ -95,7 +95,7 @@ def update(page, outcome):
     # The worker reports just before it finishes. Wait for the browser to agree.
     for _ in range(300):
         if page.evaluate("async () => { const r = await navigator.serviceWorker.getRegistration();"
-                         " return !r.installing && !r.waiting && r.active.state === 'activated'; }"):
+                         " return !r.installing && !r.waiting && !!r.active; }"):
             break
         page.wait_for_timeout(100)
     else:

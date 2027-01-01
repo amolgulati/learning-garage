@@ -3,8 +3,9 @@
     python3 publish.py
 
 Changing docs/ on main changes the live game, so run this only for a release the
-owner has approved. The address, storage key and worker name must stay the same
-between releases: saved progress belongs to the address. Never go back to a lower
+owner has approved. The address and worker name must stay the same between
+releases: saved progress belongs to the address. Keep the storage key too, unless
+older copies can't read the new save. edition.py has the rule for that. Never go back to a lower
 edition. Fix forward, because an older game won't write over a newer save.
 """
 
