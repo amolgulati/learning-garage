@@ -12,9 +12,15 @@ function shuffledBlocks(letters) {
 
 // One word as plain data. `sounds` has 3 to 5 entries and an entry can be several letters, such as sh.
 // `blocks` offers three choices for each sound. `slow` names the stretched clip and `times` says when
-// each sound starts in it. With `model`, the robot stretches the word once before the first try.
-// `result` records the support used: no miss or hint at all, any hint, and any guided block.
+// each sound starts in it, or the sounds are spread evenly. With `model`, the robot stretches the word
+// once before the first try. `result` records the support used: `first` means no miss and no hint,
+// `help` that the player asked for a hint, `guided` that a block was shown, `modeled` that the robot went first.
 function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
+  const unknown = [...sets.flat().join('')].filter((letter) => !strokes[letter]);
+  if (unknown.length || sets.length !== sounds.length || (times && times.length !== sounds.length)
+    || sounds.some((sound, i) => sets[i].filter((block) => block === sound).length !== 1)) {
+    throw Error('Check the blocks for ' + word + (unknown.length ? '. Undrawn letters: ' + unknown : ''));
+  }
   return {
     ...slingPlay,
     subject: 'reading', word, targets: blocks,
@@ -25,7 +31,7 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
       bounds.tire = [640, H * 0.82, 132, 132];
     },
     begin() {
-      this.result = { first: true, help: false, guided: false };
+      this.result = { first: true, help: false, guided: false, modeled: model };
       this.startSpace(0);
     },
     startSpace(index) {
@@ -137,11 +143,12 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
       rect(263, top - 78, 156, 156, '#effcff', 34, navy, 7);
       sprite(word, 341, top, 133);
       const full = this.space === sounds.length;
+      const starts = times || sounds.map((_, i) => (i * duration) / sounds.length);
       const placing = state === 'placing';
       // Five spaces still fit beside the picture.
       const slotX = i => 504 + i * 136;
       for (let i = 0; i < sounds.length; i++) {
-        const lit = full && (state !== 'blend' || blendIndex(t, times) === i);
+        const lit = full && (state !== 'blend' || blendIndex(t, starts) === i);
         letterSpace(slotX(i), top, i < this.space ? sounds[i] : '', i === this.space, lit);
       }
       if (full) return;

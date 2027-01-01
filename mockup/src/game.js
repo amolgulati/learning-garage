@@ -6,8 +6,8 @@ const turns = {
   reading: [
     sun,
     run,
-    buildWord({ word: 'sun', slow: 'slow', sounds: ['s', 'u', 'n'], blocks: [['n', 's', 'r'], ['r', 'u', 's'], ['s', 'u', 'n']] }),
-    buildWord({ word: 'run', slow: 'slowRun', sounds: ['r', 'u', 'n'], blocks: [['n', 'r', 's'], ['u', 's', 'r'], ['s', 'u', 'n']] }),
+    buildWord({ word: 'sun', slow: 'slow', sounds: ['s', 'u', 'n'], times: [0, 0.64, 1.36], blocks: [['n', 's', 'r'], ['r', 'u', 's'], ['s', 'u', 'n']] }),
+    buildWord({ word: 'run', slow: 'slowRun', sounds: ['r', 'u', 'n'], times: [0, 0.64, 1.36], blocks: [['n', 'r', 's'], ['u', 's', 'r'], ['s', 'u', 'n']] }),
   ],
   math: [counting],
 };
