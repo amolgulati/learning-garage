@@ -3,6 +3,9 @@
 const reviewGaps = [1, 3, 7, 14, 30];
 // A step that stays hard for three days rests this long before another try, in days.
 const rests = [4, 7, 14];
+// With nothing else open, a hard step only rests for a day.
+const shortRest = 2;
+const lastDay = 1e5; // Days since 1970. Anything later is damage, not a date.
 const vowels = ['a', 'e', 'i', 'o', 'u'];
 const teams = ['ai', 'oo', 'oa', 'ee', 'ea'];
 const endings = ['sh', 'ch', 'th', 'ck', 'll', 'ng'];
@@ -39,6 +42,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       state[subject] = {
         level: 1, finding: true, direction: 0, turned: 0, turns: 0, found: {}, started: false,
         streak: 0, sinceReview: 0, hard: 0, today: { day, n: 0, ok: 0 }, last: '',
+        done: { day, keys: [] }, // everything met today, teaching turns too
         seen: {}, missed: {}, skills: Object.fromEntries(bank[subject].map((s) => [s.id, newSkill()])),
       };
     }
@@ -52,7 +56,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       if (typeof a === 'number') { if (Number.isFinite(b)) fresh[key] = b; }
       else if (Array.isArray(a)) fresh[key] = key === 'tries'
         ? b.filter((x) => x && Number.isFinite(x.day) && typeof x.key === 'string' && typeof x.ok === 'boolean').slice(-30)
-        : b.filter((x) => typeof x === 'string').slice(-6);
+        : b.filter((x) => typeof x === 'string').slice(key === 'keys' ? -80 : -6);
       else if (typeof a === 'object' && ['seen', 'missed', 'found'].includes(key))
         fresh[key] = Object.fromEntries(Object.entries(b).filter(([, v]) => Number.isFinite(v)));
       else if (typeof a === 'object') graft(a, b);
@@ -64,21 +68,34 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   try {
     if (saved?.version === 1) graft(state, JSON.parse(JSON.stringify(saved)));
   } catch { /* Unreadable progress starts fresh. */ }
+  // A clock that moved back stays on the latest day already played.
+  if (!(state.day >= 0 && state.day <= lastDay)) state.day = day;
+  state.day = day = Math.max(day, Math.round(state.day));
+  const hasBuilds = (step) => !!step.turns?.includes('build');
+  const builds = (tries) => tries.filter((x) => x.ok && x.key.startsWith('build')).length;
+  // A record of its own: five tries on two days, nearly all right, with two built words where there are any.
+  function proven(skill, step) {
+    const recent = skill.tries.slice(-10);
+    return recent.length >= 5 && new Set(skill.tries.map((x) => x.day)).size >= 2
+      && recent.filter((x) => x.ok).length >= 0.8 * recent.length && (!hasBuilds(step) || builds(skill.tries) >= 2);
+  }
   for (const subject of subjects) {
     const top = bank[subject].length - 1, me = state[subject];
     me.level = Math.max(0, Math.min(top, Math.round(me.level)));
-    for (const skill of Object.values(me.skills)) {
+    for (const step of bank[subject]) {
+      const skill = me.skills[step.id];
       // Counts are whole and never negative, and no review or rest is further off than it could be.
       for (const key of Object.keys(skill))
         if (typeof skill[key] === 'number') skill[key] = Math.max(0, Math.round(skill[key]));
       skill.gap = Math.min(reviewGaps.length - 1, skill.gap);
-      skill.due = Math.min(skill.due, Math.max(day, state.day) + reviewGaps.at(-1));
-      skill.rest = Math.min(skill.rest, Math.max(day, state.day) + rests.at(-1));
+      skill.due = Math.min(skill.due, day + reviewGaps.at(-1));
+      skill.rest = Math.min(skill.rest, day + rests.at(-1));
       skill.right = Math.min(skill.right, skill.total);
+      skill.tries = skill.tries.filter((x) => x.day <= day);
+      // Saves from before steps could be marked as skipped.
+      if (skill.passed && typeof saved?.[subject]?.skills?.[step.id]?.skipped !== 'boolean') skill.skipped = !proven(skill, step);
     }
   }
-  // A clock that moved back stays on the latest day already played.
-  state.day = day = Math.max(day, state.day);
 
   const skillOf = (subject, index) => state[subject].skills[bank[subject][index].id];
   const successes = (skill) => skill.tries.filter((x) => x.ok).length;
@@ -89,13 +106,13 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   function place(subject) {
     const steps = bank[subject].map((_, i) => i), passed = (i) => skillOf(subject, i).passed;
     const open = steps.find((i) => !passed(i) && skillOf(subject, i).rest <= day && needs(subject, i).every(passed));
-    return open ?? Math.max(0, ...steps.filter(passed));
+    return open ?? Math.max(0, ...steps.filter((i) => solid(subject, i)));
   }
+  // Learned or skipped, and so is everything underneath. Nothing harder comes back while a gap is open.
+  const solid = (subject, index) => skillOf(subject, index).passed && needs(subject, index).every((i) => solid(subject, i));
+  const solids = (subject) => bank[subject].map((_, i) => i).filter((i) => solid(subject, i));
   // A step the player can do, below this one.
-  const easier = (subject, index) => {
-    while (--index > 0) if (skillOf(subject, index).passed) return index;
-    return 0;
-  };
+  const easier = (subject, index) => Math.max(0, ...solids(subject).filter((i) => i < index));
   for (const subject of subjects) if (!state[subject].finding) state[subject].level = place(subject);
 
   // ----- choosing an item
@@ -226,14 +243,14 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       return { ...makeTurn(subject, easier(subject, me.level), { gentle: true }), easy: true };
     }
     const current = skillOf(subject, me.level);
-    const due = bank[subject].map((_, i) => i)
-      .filter((i) => i !== me.level && skillOf(subject, i).passed && skillOf(subject, i).due <= day)
+    const due = solids(subject)
+      .filter((i) => i !== me.level && skillOf(subject, i).due <= day)
       .sort((a, b) => skillOf(subject, a).due - skillOf(subject, b).due);
     if (due.length && (me.sinceReview >= 3 || (current.passed && me.sinceReview >= 1)))
       return { ...makeTurn(subject, due[0]), review: true };
     // With nothing new open, wander back through learned steps between reviews.
     if (current.passed && random() < 0.6)
-      return { ...makeTurn(subject, pick(bank[subject].map((_, i) => i).filter((i) => skillOf(subject, i).passed))), review: true };
+      return { ...makeTurn(subject, pick(solids(subject))), review: true };
     return makeTurn(subject, me.level, { model: !current.shown && !current.tries.length });
   }
 
@@ -253,12 +270,15 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     trim(me.seen, 120);
     if (skill.last !== day) { skill.days++; skill.last = day; }
     me.sinceReview = turn.review ? 0 : me.sinceReview + 1;
+    // The same thing twice in a day is practice, not new evidence, even on another step or after a model.
+    if (me.done.day !== day) me.done = { day, keys: [] };
+    const again = me.done.keys.includes(turn.key);
+    if (!again) me.done.keys.push(turn.key);
     if (turn.model) {
       skill.shown++;
       return { levelUp: null, counted: false, right: false };
     }
     me.streak = ok ? 0 : me.streak + 1;
-    const again = skill.tries.some((x) => x.day === day && x.key === turn.key);
     if (ok) { if (me.missed[turn.key] !== day) delete me.missed[turn.key]; }
     else {
       me.missed[turn.key] = day;
@@ -266,7 +286,6 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       const name = turn.word || turn.key.split(':')[1];
       skill.helped = [...skill.helped.filter((x) => x !== name), name].slice(-6);
     }
-    // The same thing twice in a day is practice, not new evidence.
     if (again) return { levelUp: null, counted: false, right: false };
     skill.total++;
     if (ok) skill.right++;
@@ -278,7 +297,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       return result;
     }
     if (skill.passed) {
-      review(me, turn.subject, skill, ok);
+      review(me, turn.subject, index, ok);
       return result;
     }
     if (index !== me.level) return result;
@@ -339,7 +358,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   function ready(skill, step) {
     const last = skill.tries.slice(-10), good = last.filter((x) => x.ok);
     const variety = new Set(good.map((x) => x.key.split(':')[1])).size >= Math.min(4, step.max ? step.max - step.min + 1 : 4);
-    const built = !step.turns?.includes('build') || good.filter((x) => x.key.startsWith('build')).length >= 2;
+    const built = !hasBuilds(step) || builds(good) >= 2;
     if (!variety || !built) return false;
     if (skill.tries.length >= 5 && skill.tries.length <= 7 && good.length === skill.tries.length) return true;
     const days = [...new Set(last.map((x) => x.day))].slice(-2);
@@ -347,11 +366,11 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       && days.length === 2 && days.every((d) => good.some((x) => x.day === d));
   }
 
-  function review(me, subject, skill, ok) {
+  function review(me, subject, index, ok) {
+    const skill = skillOf(subject, index);
     if (ok) {
-      // A skipped step earns its own record over time: five tries on two days, nearly all right.
-      if (skill.skipped && skill.tries.length >= 5 && new Set(skill.tries.map((x) => x.day)).size >= 2
-        && successes({ tries: skill.tries.slice(-10) }) >= 0.8 * Math.min(10, skill.tries.length)) skill.skipped = false;
+      // A skipped step becomes learned once it has a record of its own.
+      if (skill.skipped && proven(skill, bank[subject][index])) skill.skipped = false;
       if (skill.due > day) return;
       skill.kept = true;
       skill.slipped = 0;
@@ -392,6 +411,8 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       if (gaps.length) reopen(skillOf(subject, Math.max(...gaps)));
       else skill.rest = day + rests[Math.min(rests.length - 1, skill.rested++)];
       me.level = place(subject);
+      // Nothing else is open, so there is nothing to gain from a long rest.
+      if (skill.rest > day && skillOf(subject, me.level).passed) skill.rest = Math.min(skill.rest, day + shortRest);
       me.hard = 0;
       me.today = { day, n: 0, ok: 0 };
     }
@@ -400,8 +421,45 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     Object.assign(skill, { passed: false, kept: false, skipped: false, tries: [], slipped: 0, shown: 0, rest: 0 });
   }
 
+  // Every field must be there, of the right kind and possible.
+  function valid(old) {
+    const whole = (x, most = lastDay) => Number.isInteger(x) && x >= 0 && x <= most;
+    const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    const same = (fresh, x) => plain(x) && Object.keys(fresh).every((key) => {
+      const a = fresh[key], b = x[key];
+      if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b)) return false;
+      if (typeof a === 'number') return key === 'direction' ? [-1, 0, 1].includes(b) : whole(b, 1e9);
+      if (!plain(a)) return true;
+      return ['seen', 'missed', 'found'].includes(key) ? plain(b) : same(a, b);
+    });
+    const known = (subject, key) => {
+      if (typeof key !== 'string') return false;
+      const [kind, item = ''] = key.split(':');
+      if (subject === 'reading')
+        return bank.reading.some((s) => s.turns.includes(kind) && s.words.includes(item));
+      const [a, b] = item.split(',').map(Number);
+      return bank.math.some((s) => s.kind === kind && fits(s, a, b));
+    };
+    if (old?.version !== 1 || !same(newState(), old) || !whole(old.day)) return false;
+    return subjects.every((subject) => {
+      const me = old[subject], days = (x) => whole(x, old.day);
+      const notes = (x, most) => Object.entries(x).every(([key, n]) => known(subject, key) && whole(n, most));
+      return me.level < bank[subject].length && days(me.today.day) && days(me.done.day) && me.today.ok <= me.today.n
+        && notes(me.seen, old.count) && notes(me.missed, old.day) && me.done.keys.every((key) => known(subject, key))
+        && Object.entries(me.found).every(([id, n]) => id in me.skills && whole(n, 1))
+        && bank[subject].every(({ id }) => {
+          const skill = me.skills[id];
+          return skill.right <= skill.total && skill.tries.length <= Math.min(30, skill.total) && skill.gap < reviewGaps.length
+            && days(skill.last) && days(skill.slipped)
+            && whole(skill.due, old.day + reviewGaps.at(-1)) && whole(skill.rest, old.day + rests.at(-1))
+            && skill.helped.every((x) => typeof x === 'string')
+            && skill.tries.every((x) => plain(x) && days(x.day) && known(subject, x.key) && typeof x.ok === 'boolean');
+        });
+    });
+  }
+
   return {
-    next, report,
+    next, report, valid,
     save: () => JSON.parse(JSON.stringify(state)),
     override(subject, id) {
       const index = bank[subject].findIndex((s) => s.id === id);
@@ -426,18 +484,5 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
 }
 
 // Is this a whole, undamaged record? For checking a backup before it replaces anything.
-createLearner.valid = (saved, steps = bank) => {
-  const whole = (x) => Number.isInteger(x) && x >= 0;
-  const notes = (x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(whole);
-  return saved?.version === 1 && whole(saved.day) && whole(saved.count) && ['reading', 'math'].every((subject) => {
-    const me = saved[subject];
-    return !!me && whole(me.level) && me.level < steps[subject].length && typeof me.finding === 'boolean'
-      && notes(me.seen) && notes(me.missed) && steps[subject].every(({ id }) => {
-        const skill = me.skills?.[id];
-        return !!skill && ['total', 'right', 'days', 'last', 'gap', 'due', 'shown'].every((key) => whole(skill[key]))
-          && skill.right <= skill.total && skill.gap < reviewGaps.length && typeof skill.passed === 'boolean'
-          && Array.isArray(skill.tries)
-          && skill.tries.every((x) => x && whole(x.day) && typeof x.key === 'string' && typeof x.ok === 'boolean');
-      });
-  });
-};
+createLearner.valid = (saved, steps = bank) =>
+  createLearner({ bank: steps, spelling: (word) => [...word], pictures: [] }).valid(saved);
