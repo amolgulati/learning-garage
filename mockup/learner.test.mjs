@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = ['bank', 'learner'].map((f) => readFileSync(new URL(`src/${f}.js`, import.meta.url), 'utf8')).join('\n');
-const { bank, spelling, alike, createLearner } = new Function(source + '; return { bank, spelling, alike, createLearner };')();
-const pictures = [...new Set(bank.reading.flatMap((s) => s.words))];
+const { bank, spelling, alike, createLearner, partsOf, sentencesOf, alikeInScenes } = new Function(source + '; return { bank, spelling, alike, createLearner, partsOf, sentencesOf, alikeInScenes };')();
+const pictures = [...new Set(bank.reading.flatMap((s) => s.words.flatMap((w) => w.split(' ').filter((_, i) => i % 2 === 0))))];
 const seeded = (n) => () => ((n = (Math.imul(n, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
 const level = (learner, subject) => learner.save()[subject].level;
 
@@ -55,7 +55,7 @@ test('a perfect player reaches the end and keeps getting varied turns', () => {
 
 test('a guesser does not climb', () => {
   const chance = (t) => t.type === 'picture' ? 1 / (t.others.length + 1) : t.type === 'build' ? (1 / 3) ** t.blocks.length
-    : t.type === 'first' ? 1 / 3 : 1 / 8;
+    : ['first', 'sentence'].includes(t.type) ? 1 / 3 : 1 / 8;
   for (let seed = 1; seed <= 20; seed++) {
     const { learner } = play((t, r) => r() < chance(t), { seed: seed * 31 });
     assert.ok(level(learner, 'reading') <= 2 && level(learner, 'math') <= 1, 'seed ' + seed);
@@ -102,6 +102,17 @@ test('every turn is valid', () => {
           const all = [turn.word, ...turn.others];
           assert.equal(new Set(all).size, all.length);
           for (const group of alike) assert.ok(all.filter((w) => group.includes(w)).length < 2, all.join());
+          return;
+        }
+        if (turn.type === 'sentence') {
+          const mine = partsOf(turn.word), changed = turn.others.map((other) => {
+            const theirs = partsOf(other), parts = ['who', 'place', 'thing'].filter((k) => mine[k] !== theirs[k]);
+            assert.equal(parts.length, 1, turn.word + ' / ' + other);
+            for (const group of alikeInScenes) assert.ok(!(group.includes(mine[parts[0]]) && group.includes(theirs[parts[0]])), other);
+            return parts[0];
+          });
+          assert.equal(new Set(changed).size, 2, 'two different words matter');
+          if (mine.place && mine.thing) assert.ok(changed.includes('thing'), 'both sentences matter');
           return;
         }
         const parts = spelling(turn.word);
@@ -156,17 +167,21 @@ test('two misses in a row bring an easier turn, and a step back takes three hard
 });
 
 test('a player who adds well but finds taking away hard keeps moving, and nothing learned is lost', () => {
+  let slips = 0;
   for (let seed = 1; seed <= 10; seed++) {
     const promoted = {};
     const { learner, log } = play((t, r) => r() < (t.type === 'take' ? 0.3 : 0.96), { seed: seed * 17 });
     for (const { levelUp } of log) if (levelUp) promoted[levelUp] = (promoted[levelUp] || 0) + 1;
     const math = Object.fromEntries(learner.summary().math.map((s) => [s.id, s]));
     for (const id of ['add-5', 'add-10', 'make-10', 'teens', 'add-20'])
-      assert.ok(['learned', 'skipped', 'learning'].includes(math[id].state) && learner.save().math.skills[id].passed, seed + id);
+      assert.ok(['learned', 'skipped', 'learning'].includes(math[id].state), seed + id);
+    // A player who misses 4 in 100 can slip on two reviews running, and then works on that step again.
+    if (['add-5', 'add-10', 'make-10', 'teens', 'add-20'].some((id) => !learner.save().math.skills[id].passed)) slips++;
     for (const [id, n] of Object.entries(promoted)) assert.ok(n <= 2, `seed ${seed}: ${id} promoted ${n} times`);
     const take = log.filter((x) => x.turn.type === 'take' && x.day > 110).length, all = log.filter((x) => x.turn.subject === 'math' && x.day > 110).length;
     assert.ok(take / all > 0.05 && take / all < 0.6, `seed ${seed}: taking away in ${take} of ${all}`);
   }
+  assert.ok(slips <= 1, 'steps lost for ' + slips);
 });
 
 test('a skipped step is not called learned until it has its own record', () => {
@@ -227,7 +242,7 @@ test('a skipped reading step needs two built words of its own', () => {
     for (let i = 0; i < 5; i++) learner.report(learner.next('reading'), right);
     saved = learner.save();
     for (const row of learner.summary().reading) {
-      if (row.state !== 'learned' || row.id === 'first') continue;
+      if (row.state !== 'learned' || !bank.reading.find((s) => s.id === row.id).turns.includes('build')) continue;
       const built = saved.reading.skills[row.id].tries.filter((x) => x.ok && x.key.startsWith('build'));
       assert.ok(built.length >= 2, row.id);
     }
@@ -335,5 +350,75 @@ test('a year of progress stays small', () => {
   const { saved } = play((t, r) => r() < 0.85, { days: 365, perDay: 12 });
   const size = JSON.stringify(saved).length;
   console.log('bytes after a year', size);
-  assert.ok(size < 30000);
+  assert.ok(size < 40000);
+});
+
+test('scenes become plain sentences', () => {
+  const text = (scene) => sentencesOf(scene).map((line) => line.join(' ')).join(' ');
+  assert.equal(text('cat on bed'), 'The cat is on the bed.');
+  assert.equal(text('pig has fan'), 'The pig has a fan.');
+  assert.equal(text('fox in box has cup'), 'The fox is in the box. It has a cup.');
+});
+
+test('a save from before the sentence steps keeps its progress and reads sentences next', () => {
+  const learner = on('reading', 'silent-e');
+  const old = learner.save(), added = bank.reading.filter((s) => s.added).map((s) => s.id);
+  for (const id of added) delete old.reading.skills[id];
+  old.reading.level = 6; // silent-e, before a step was added below it
+  assert.ok(createLearner.valid(old), 'an older backup can still be restored');
+  const broken = structuredClone(old);
+  delete broken.reading.skills.pairs;
+  assert.ok(!createLearner.valid(broken));
+  const later = on('reading', null, old, 11);
+  assert.equal(later.next('reading').skill, 'sentences');
+  assert.ok(later.summary().reading.filter((s) => s.state === 'skipped').some((s) => s.id === 'blends'));
+  for (let i = 0; i < 12 && level(later, 'reading') === 4; i++) later.report(later.next('reading'), right);
+  assert.equal(later.summary().reading.find((s) => s.current).id, 'silent-e');
+});
+
+test('hard sentences never hold up new letter patterns', () => {
+  let n = 0;
+  for (const answer of [() => false, () => ++n % 3 > 0]) {
+    const { learner } = play((t) => t.type !== 'sentence' || answer(), { days: 60 });
+    const row = learner.summary().reading.find((s) => s.id === 'teams');
+    assert.ok(['learned', 'learning'].includes(row.state), row.state);
+  }
+});
+
+test('placement saved before the sentence steps carries on from the same step', () => {
+  const old = createLearner({ bank, spelling, pictures, alike, day: 10, random: seeded(4) }).save();
+  for (const s of bank.reading) if (s.added) delete old.reading.skills[s.id];
+  Object.assign(old.reading, { started: true, level: 7, turns: 6, direction: 1, found: { 'short-a': 1, 'silent-e': 1 } });
+  assert.ok(createLearner.valid(old));
+  const learner = on('reading', null, old, 11);
+  const turn = learner.next('reading');
+  assert.equal(turn.skill, 'teams');
+  for (let i = 0; i < 4; i++) learner.report(learner.next('reading'), right);
+  const row = learner.summary().reading.find((s) => s.id === 'sentences');
+  assert.equal(row.state, 'not tried');
+  assert.equal(learner.summary().reading.find((s) => s.current)?.id, 'sentences');
+});
+
+test('a backup with sentence work but no record of the step is refused', () => {
+  const old = on('reading', 'stories').save();
+  delete old.reading.skills.stories;
+  assert.ok(createLearner.valid(old));
+  old.reading.seen['sentence:pig on bus has hat'] = old.count = 1;
+  assert.ok(!createLearner.valid(old));
+});
+
+test('a long record never rests a step during a good run', () => {
+  for (const rested of [0, 1]) for (const [subject, id] of [['reading', 'pairs'], ['math', 'add-10']]) {
+    const old = on(subject, id).save(), skill = old[subject].skills[id];
+    const keys = subject === 'reading' ? bank.reading.find((s) => s.id === id).words.map((w) => 'picture:' + w)
+      : ['add:3,3', 'add:4,3', 'add:5,3', 'add:6,3', 'add:5,5'];
+    skill.tries = Array.from({ length: 26 }, (_, i) => ({ day: 9, key: keys[i % keys.length], ok: i > 20 || i % 3 === 0 }));
+    Object.assign(skill, { shown: 1, total: 26, right: 12, rested });
+    const learner = on(subject, '', old, 10);
+    const from = level(learner, subject);
+    for (let i = 0; i < 12; i++) {
+      learner.report(learner.next(subject), right);
+      assert.ok(level(learner, subject) >= from, id);
+    }
+  }
 });

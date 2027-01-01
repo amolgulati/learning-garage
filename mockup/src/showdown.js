@@ -7,37 +7,45 @@ function showdown() {
   resize();
 }
 
+function revealTime(seconds) {
+  return Math.max(2.4, seconds + 0.4);
+}
+const prizeQuestions = {
+  whoJoins: 'Who is joining the crew?',
+  whatRide: 'What ride is in the garage?',
+  whatPlace: 'Where are we going?',
+  glowing: 'What’s glowing?',
+};
+
 async function missionDone() {
   if (dayFinished() || state === 'mystery' || state === 'reveal') return;
   // Keep the finishing racer in the corner, even when the prize is a new racer.
   const racer = selected(chosen.racer), lesson = turn;
-  const owner = progress, item = countMission();
+  const owner = progress, prize = countMission();
   await saving;
   if (owner !== progress) return;
-  if (!item) return missionFinished();
 
   // Recovery re-enters only the interrupted audio step, never the award above.
   turn = {
     controls() {
       controls.home.hidden = false;
-      document.querySelector('#status').textContent = state === 'reveal' ? item.name
-        : item.side ? 'What ride is in the garage?' : 'Who is joining the crew?';
+      document.querySelector('#status').textContent = state === 'reveal' ? prize.name : prizeQuestions[prize.prompt];
     },
     advance(t) {
-      if (state === 'mystery') enter('reveal', item.id);
-      else if (t >= Math.max(2.4, duration + 0.4)) {
+      if (state === 'mystery') enter('reveal', prize.clip);
+      else if (t >= revealTime(duration)) {
         turn = lesson;
         missionFinished();
       }
     },
     draw(t) {
-      drawPrize(item, racer, t);
+      drawPrize(prize, racer, t);
     },
   };
-  enter('mystery', item.side ? 'whatRide' : 'whoJoins');
+  enter('mystery', prize.prompt);
 }
 
-function drawPrize(item, racer, t) {
+function drawPrize(prize, racer, t) {
   const revealed = state === 'reveal', y = H * 0.413;
   const glow = c.createRadialGradient(640, y, 0, 640, y, H * 0.88);
   glow.addColorStop(0, '#ffffff');
@@ -52,27 +60,22 @@ function drawPrize(item, racer, t) {
   }
   c.restore();
 
-  const image = art[item.picture], ratio = image.width / image.height;
-  const width = Math.min(680, H * 0.58 * ratio);
-  if (revealed) {
-    const pop = quiet ? 0 : Math.sin(Math.PI * clamp(t / 0.42));
-    if (!quiet && t < 0.8) {
-      const p = t / 0.8;
-      for (let i = 0; i < 20; i++) {
-        const angle = i * TAU / 20;
-        const radius = H * (0.18 + 0.38 * (1 - (1 - p) ** 2));
-        star(640 + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.75,
-          36 * (1 - p), i % 2 ? '#fff' : '#ff6c21');
-      }
+  const pop = revealed && !quiet ? Math.sin(Math.PI * clamp(t / 0.42)) : 0;
+  if (revealed && !quiet && t < 0.8) {
+    const p = t / 0.8;
+    for (let i = 0; i < 20; i++) {
+      const angle = i * TAU / 20;
+      const radius = H * (0.18 + 0.38 * (1 - (1 - p) ** 2));
+      star(640 + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.75,
+        36 * (1 - p), i % 2 ? '#fff' : '#ff6c21');
     }
-    sprite(item.picture, 640, y, width * (1 + 0.12 * pop));
-  } else {
-    c.save();
-    c.translate(640, y);
-    if (!quiet) c.rotate(0.085 * Math.sin(t * 14));
-    c.drawImage(silhouette(item.picture), -width / 2, -width / ratio / 2, width, width / ratio);
-    c.restore();
   }
+  c.save();
+  c.translate(640, y);
+  if (!revealed && !quiet) c.rotate(0.085 * Math.sin(t * 14));
+  c.scale(1 + 0.12 * pop, 1 + 0.12 * pop);
+  prizePicture(prize, revealed);
+  c.restore();
 
   const labelY = H * 0.85;
   rect(248, labelY - 54, 784, 112, navy, 52, '#ffffff', 6);
@@ -82,11 +85,70 @@ function drawPrize(item, racer, t) {
   c.font = '900 68px system-ui, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText(revealed ? item.name : '?', 640, labelY, 580);
+  c.fillText(revealed ? prize.name : '?', 640, labelY, 580);
   c.restore();
   sprite('bot', 115, 116, 175, -0.12);
-  racerPortrait(racer, 1174, 102);
+  if (revealed || racer !== prize.item) racerPortrait(racer, 1174, 102);
   homeButton();
+}
+
+function prizePicture({ item, clip }, revealed) {
+  if (!item || item.place) {
+    if (!revealed) return sprite('lock', 0, 0, H * 0.4);
+    if (!item) return drawTrophy(0, 0, H * 0.55);
+    const w = 710, h = w * H / W;
+    rect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28, '#fff', 18, navy, 7);
+    c.drawImage(placePicture(item, true), -w / 2, -h / 2, w, h);
+    return;
+  }
+  const image = revealed ? pictureFor(item.picture) : clip === 'gold' ? art[item.picture] : silhouette(item.picture);
+  const size = Math.min(680 / image.width, H * 0.58 / image.height);
+  const w = image.width * size, h = image.height * size;
+  c.drawImage(image, -w / 2, -h / 2, w, h);
+}
+
+function drawTrophy(x, y, height) {
+  c.save();
+  c.translate(x, y);
+  c.scale(height / 300, height / 300);
+  const gold = gradient(-134, 178, '#fffcb2', '#ffca19', '#ff8f08', '#ffde34');
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.beginPath();
+    c.moveTo(86, -102);
+    c.bezierCurveTo(185, -144, 153, -12, 62, -9);
+    for (const [color, width] of [[navy, 33], ['#ffad14', 19], ['#fff980', 6]]) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke();
+    }
+    c.restore();
+  }
+  rect(-21, 12, 42, 92, '#ffb414', 10, navy, 8);
+  rect(-12, 21, 10, 78, '#fff482', 4);
+  oval(0, 96, 65, 22, navy);
+  oval(0, 96, 56, 15, '#ffce21');
+  rect(-87, 97, 174, 49, navy, 14);
+  rect(-75, 106, 150, 28, gradient(106, 28, '#458dff', '#2043a3'), 6);
+  checks(-60, 111, 12, 2, 10, '#fff');
+  c.beginPath();
+  c.moveTo(-97, -125);
+  c.bezierCurveTo(-97, 103, 97, 103, 97, -125);
+  c.closePath();
+  c.fillStyle = gold;
+  c.fill();
+  c.lineWidth = 9;
+  c.strokeStyle = navy;
+  c.stroke();
+  rect(-111, -146, 222, 34, gold, 15, navy, 8);
+  rect(-98, -138, 158, 8, '#fff', 4);
+  oval(0, -42, 51, 51, '#cb6007');
+  oval(0, -45, 46, 46, navy);
+  star(0, -45, 39, '#fff588');
+  star(-68, -85, 19);
+  star(91, -132, 34);
+  c.restore();
 }
 
 const powerUp = {

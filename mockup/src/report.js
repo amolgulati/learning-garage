@@ -49,6 +49,9 @@ function nextIdea(summary) {
   if (!now && progress.log.some(x => x.turns)) return 'Keep playing together while the game finds the right level.';
   if (!now) return 'Play a first mission together. The game finds a starting level as it goes.';
   const some = now.helped.slice(-3).map((x) => x.replace(',', ' and ')).join(', ');
+  // Sentence steps keep scenes, so print their words.
+  const scene = now.helped.at(-1)?.includes(' ') && sentencesOf(now.helped.at(-1)).flat().join(' ');
+  if (scene) return `Away from the screen, write “${scene}” on paper. Read it together, then ask for a drawing of it.`;
   return summary.reading.includes(now)
     ? `Away from the screen, ${some ? `write ${some} on paper` : 'write a word like the ones below on paper'} and ask how each one sounds.`
     : `Away from the screen, ${some ? `act out these numbers with toys: ${some}` : 'make up a story with toys to count'}. Ask “How did you work it out?”`;

@@ -8,7 +8,7 @@ const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 const lengths = JSON.parse(read('audio/lengths.json'));
 const marks = JSON.parse(read('audio/marks.json'));
 const images = Object.fromEntries(readdirSync(new URL('art/', import.meta.url)).map(file => [file.split('.')[0], true]));
-const files = ['bank', 'learner', 'lesson', 'buildWord', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
+const files = ['bank', 'learner', 'lesson', 'buildWord', 'sentence', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
 const source = files.map(file => read('src/' + file + '.js')).join('\n');
 const game = read('src/game.js');
 const load = new Function('globalThis', 'document', 'window', 'localStorage', 'lengths', 'marks', 'images', 'Math', `
@@ -16,6 +16,8 @@ const load = new Function('globalThis', 'document', 'window', 'localStorage', 'l
   const matchMedia = () => ({matches:false});
   let voice, day = 100;
   const speak = id => lengths[id], effect = () => {}, chime = effect, rev = effect, smash = effect;
+  const paints = [], paintArena = () => paints.push(chosen.place ?? 'stadium');
+  const openAudio = () => {};
   ${source}
   ${game.slice(0, game.indexOf('window.addEventListener'))}
   ${game.slice(game.indexOf('function advance('), game.indexOf('function frame('))}
@@ -49,8 +51,9 @@ function open(store, seed = 7) {
 
 // Delay each answer from the time its buttons appear. Let every scene play.
 // Wait for the pump and pull directions and play with the slime for eight seconds.
-async function session(minutes, delay, launchDelay, misses, seed = 7) {
-  const store = storage(), run = open(store, seed);
+async function session(minutes, delay, launchDelay, misses, won = 0) {
+  const store = storage(), run = open(store);
+  run('chosen.won = ' + won);
   run('progress.minutes = ' + minutes + '; startMission()');
   let question = null, due = 0, wrong = 0;
   for (let tick = 1; tick < 40000; tick++) {
@@ -61,7 +64,7 @@ async function session(minutes, delay, launchDelay, misses, seed = 7) {
     if (state === 'start') {
       const line = store.record().log[0];
       assert.ok(run('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
-      assert.equal(store.record().crew.won, 1);
+      assert.equal(store.record().crew.won, won + 1);
       assert.ok(line.turns >= 4);
       assert.ok(Math.abs(line.seconds - now) < 1);
       return [line.turns, Math.round(now)];
@@ -100,6 +103,136 @@ test('mission lengths with the recorded lines', async () => {
     }
     console.log(player, row);
   }
+});
+
+test('card bounds ignore faint shadows and include the last visible row and column', () => {
+  const run = open(storage());
+  const box = run('visibleBox');
+  const data = new Uint8ClampedArray(5 * 4 * 4);
+  data[3] = 8;
+  data[(1 * 5 + 2) * 4 + 3] = 255;
+  data[(3 * 5 + 4) * 4 + 3] = 128;
+  assert.deepEqual(box({ width: 5, height: 4, data }), [2, 1, 3, 3]);
+});
+
+test('typical sessions still fit with a place, gold or a trophy', async () => {
+  for (const won of [10, 28, 52]) {
+    for (const minutes of [3, 5, 8]) {
+      const [, elapsed] = await session(minutes, 3, 1, 0, won);
+      assert.ok(Math.abs(elapsed - minutes * 60) < 30, String(elapsed));
+    }
+  }
+});
+
+const order = ('rex dino nova star cinder lavat volt thunder icebox plow ice gizmo robo city ' +
+  'finn shark reef tiger claw jungle zigzag saucer moon sirzoom castle canyon drake wagon').split(' ');
+const places = ['ice', 'city', 'reef', 'jungle', 'moon', 'canyon'];
+const goldIds = ['hero', 'truck', ...order.filter(id => !places.includes(id))];
+
+async function checkBackup(store, crew) {
+  const backup = store.record();
+  assert.deepEqual(backup.crew, crew);
+  const run = open(store);
+  assert.deepEqual(run('chosen'), crew);
+  assert.ok(run('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
+  assert.ok(Number.isFinite(run('turnsLeft()')));
+  const copy = storage(), restore = open(copy);
+  assert.ok(await restore('saveProgress(' + JSON.stringify(backup) + ')'));
+  assert.deepEqual(copy.record(), { ...backup, revision: 1 });
+  assert.deepEqual(restore('chosen'), crew);
+  return run;
+}
+
+test('edition 9 saves and backups keep every crew and unlock, with Icebox after Thunder', async () => {
+  for (let won = 0; won <= 8; won++) {
+    const crew = { won, racer: goldIds[won + won % 2], ride: goldIds[won + 1 - won % 2] };
+    const store = storage();
+    await open(store)('saveProgress()');
+    store.setItem('garage.learning.1', JSON.stringify({ ...store.record(), crew }));
+    const run = await checkBackup(store, crew);
+    assert.deepEqual(run('collection.filter(item => isOpen(item)).map(item => item.id)'), goldIds.slice(0, 2 + won));
+    assert.equal(run('nextPrize().clip'), order[won]);
+    await run('saveProgress()');
+    assert.deepEqual(store.record().crew, crew);
+  }
+});
+
+test('every prize, audio recovery, reload and backup through three trophies', async () => {
+  const store = storage(), crew = { won: 0, racer: 'hero', ride: 'truck' };
+  let run = open(store);
+  await run('saveProgress()');
+  assert.deepEqual(run('collection.map(item => item.id)'), ['hero', 'truck', ...order]);
+  assert.ok(run('isOpen(stadium) && !collection.includes(stadium)'));
+  for (const id of [...order, ...goldIds, null, null, null]) {
+    const gold = crew.won >= 28 && id !== null;
+    const kind = places.includes(id) ? 'place' : goldIds.indexOf(id) % 2 ? 'ride' : 'racer';
+    const prompt = !id || gold ? 'glowing' : { place: 'whatPlace', ride: 'whatRide', racer: 'whoJoins' }[kind];
+    const clip = !id ? 'trophy' : gold ? 'gold' : id;
+    if (id) crew[kind] = id;
+    crew.won++;
+    await run("progress.mission.allowed = progress.mission.finished + 1; enter('race'); missionDone()");
+    assert.deepEqual(run('[state, entryClip, duration]'), ['mystery', prompt, lengths[prompt]]);
+    run('recover(); advance(duration)');
+    assert.deepEqual(run('[state, entryClip, duration]'), ['reveal', clip, lengths[clip]]);
+    run('recover(); advance(revealTime(duration))');
+    assert.equal(run('entryClip'), 'gooBye');
+    assert.equal(run('progress.mission.finished'), crew.won);
+    assert.equal(run('trophies(chosen.won)'), Math.max(0, crew.won - 52));
+    assert.deepEqual(run('collection.filter(item => showsGold(item)).map(item => item.id)'),
+      goldIds.slice(0, Math.max(0, crew.won - 28)).filter(id => !crew.plain?.includes(id)));
+    if (crew.won === 30) {
+      assert.ok(run("chooseItem('truck') && !showsGold(selected('truck'))"));
+      crew.plain = ['truck'];
+      await run('saving');
+    }
+    run = await checkBackup(store, crew);
+    if (crew.plain) assert.ok(!run("showsGold(selected('truck'))"));
+  }
+  assert.ok(run("chooseItem('truck') && !showsGold(selected('truck')) && chooseItem('truck')"));
+  assert.ok(run("showsGold(selected('truck')) && chooseItem('stadium')"));
+  await run('saving');
+  assert.deepEqual(store.record().crew, { won: 55, racer: 'drake', ride: 'truck' });
+});
+
+test('reject damaged crew in backups, repair it on load and omit default options', async () => {
+  const store = storage();
+  await open(store)('saveProgress()');
+  const base = { won: 30, racer: 'hero', ride: 'truck' };
+  for (const [damage, repair] of [
+    [{ won: 1e6 + 1 }, { won: 1e6 }], [{ won: -5 }, { won: 0 }], [{ won: 2.7 }, { won: 3 }],
+    [{ won: '8' }, { won: 0 }], [{ won: null }, { won: 0 }],
+    [{ place: 'unknown' }], [{ place: 'truck' }], [{ place: null }], [{ place: ['ice'] }],
+    [{ won: 10, place: 'ice' }, { won: 10 }], [{ plain: 'hero' }], [{ plain: null }],
+    [{ plain: [1] }], [{ plain: ['ice'] }], [{ plain: ['unknown'] }], [{ plain: ['rex'] }],
+    [{ plain: ['hero', 'hero'] }, { plain: ['hero'] }],
+    [{ plain: ['truck', 'city', 'hero', 'rex', 'truck'] }, { plain: ['truck', 'hero'] }],
+  ]) {
+    const crew = { ...base, ...damage };
+    store.setItem('garage.learning.1', JSON.stringify({ ...store.record(), crew }));
+    const run = open(store);
+    assert.ok(!run('validBackup(JSON.parse(localStorage.getItem(saveKey)))'), JSON.stringify(damage));
+    assert.deepEqual(run('chosen'), { ...base, ...repair });
+    await run('saveProgress()');
+    assert.ok(run('validBackup(progress)'));
+  }
+  const run = open(store);
+  assert.deepEqual(run("crewFrom({...chosen, place:'stadium', plain:[]})"), base);
+  assert.ok(run('validBackup({...progress, crew:{...chosen, won:1e6}})'));
+});
+
+test('earning, choosing, another tab and a restore all repaint the chosen place', async () => {
+  const store = storage(), first = open(store);
+  await first('chosen.won = 10; saveProgress()');
+  const other = open(store);
+  await first('missionDone()');
+  const backup = store.record();
+  other('checkStorage()');
+  assert.deepEqual(other('paints'), ['ice']);
+  await first("chooseItem('stadium'); saving");
+  other('checkStorage()');
+  assert.deepEqual(other('paints'), ['ice', 'stadium']);
+  assert.ok(await first('saveProgress(' + JSON.stringify(backup) + ')'));
+  assert.deepEqual(first('paints'), ['ice', 'stadium', 'ice']);
 });
 
 test('one commit for mission and prize, even when a write fails', async () => {
@@ -389,4 +522,24 @@ test('a lock that runs the write but never settles reports the disk result once'
   assert.equal(run('state'), 'mystery');
   assert.equal(store.record().revision, 1);
   assert.equal(store.record().crew.won, 1);
+});
+
+test('only one picture can match a sentence, and a heard word still leaves a second try', () => {
+  const plan = { subject: 'reading', skill: 'sentences', type: 'sentence', word: 'cat on bed', model: false,
+    key: 'sentence:cat on bed', others: ['pig on bed', 'cat on rug'] };
+  const store = storage(), run = open(store);
+  const check = others => run('validPlan(' + JSON.stringify({ ...plan, others }) + ')');
+  assert.ok(check(plan.others));
+  for (const others of [['cat on bed has map', 'pig on bed'], ['cat on bed', 'pig on bed'], ['pig on rug', 'cat on rug'],
+    ['fox on bed', 'pig on bed'], ['cat in bed', 'pig on bed'], ['pig on bed', 'pig on bed'], ['cat on moon', 'pig on bed']])
+    assert.ok(!check(others), others.join());
+  run("progress.mission.subject = 'reading'; currentPlan = " + JSON.stringify(plan) + "; begin(turnFor(currentPlan)); turn.activate('word0')");
+  assert.ok(run('turn.result.first'));
+  run("turn.activate('word1')");
+  assert.ok(run('!turn.result.first && turn.result.help'));
+  const later = open(store);
+  later('beginTurn()');
+  assert.ok(later('!turn.result.first && !retry'));
+  later('turn.land(turn.targets.find(id => choices[id] !== turn.word))');
+  assert.ok(later('turn.misses === 1 && !guideAfterModel && !turn.result.guided'));
 });
