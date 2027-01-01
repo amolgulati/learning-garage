@@ -105,7 +105,8 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   // The first step that is open and not resting. With none, stay on the latest learned step and review.
   function place(subject) {
     const steps = bank[subject].map((_, i) => i), passed = (i) => skillOf(subject, i).passed;
-    const open = steps.find((i) => !passed(i) && skillOf(subject, i).rest <= day && needs(subject, i).every(passed));
+    const open = steps.find((i) => !passed(i) && skillOf(subject, i).rest <= day
+      && needs(subject, i).every((j) => solid(subject, j)));
     return open ?? Math.max(0, ...steps.filter((i) => solid(subject, i)));
   }
   // Learned or skipped, and so is everything underneath. Nothing harder comes back while a gap is open.

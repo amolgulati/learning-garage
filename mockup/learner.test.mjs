@@ -301,6 +301,18 @@ test('a learned step comes back for review, and two bad days reopen it', () => {
   assert.ok(reopened);
 });
 
+test('an earlier gap keeps every harder reading step closed while it rests', () => {
+  const ahead = [];
+  for (let seed = 1; seed <= 20; seed++) {
+    play((t, r, day) => day < 102 || !['short-a', 'teams'].includes(t.skill), { days: 60, seed, each: (turn, learner) => {
+      const { finding, level, skills } = learner.save().reading;
+      if (turn.subject === 'reading' && !finding && bank.reading.slice(0, level).some((step) => !skills[step.id].passed))
+        ahead.push([seed, turn.skill, level]);
+    } });
+  }
+  assert.deepEqual(ahead, []);
+});
+
 test('damaged, old or strange saves start without an error', () => {
   const good = play(() => true, { days: 5 }).saved;
   for (const saved of [null, undefined, 4, 'x', [], {}, { version: 9 }, { version: 1 }, { version: 1, reading: null, math: [] },
