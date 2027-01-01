@@ -211,6 +211,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     me.started = true;
     me.seen[turn.key] = ++state.count;
     me.last = turn.key;
+    trim(me.seen, 120);
     if (skill.last !== day) { skill.days++; skill.last = day; }
     me.sinceReview = turn.review ? 0 : me.sinceReview + 1;
     if (turn.model) {
@@ -222,6 +223,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     if (ok) { if (me.missed[turn.key] !== day) delete me.missed[turn.key]; }
     else {
       me.missed[turn.key] = day;
+      trim(me.missed, 30);
       const name = turn.word || turn.key.split(':')[1];
       skill.helped = [...skill.helped.filter((x) => x !== name), name].slice(-6);
     }
@@ -251,6 +253,12 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     return { levelUp: null };
   }
 
+  // Drop the oldest notes, so a year of play stays small.
+  function trim(notes, most) {
+    const keys = Object.keys(notes);
+    if (keys.length > most) delete notes[keys.reduce((a, b) => (notes[b] < notes[a] ? b : a))];
+  }
+
   function pass(skill) {
     skill.passed = true;
     skill.gap = 0;
@@ -258,17 +266,18 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     skill.slipped = 0;
   }
 
-  // Step up after a right answer and down after a miss, until the answers turn around twice.
+  // Step up after a right answer and down after a miss. One slip gets a second look: this ends
+  // when the answers turn around a third time. The latest answer on each step is the one that counts.
   function find(me, subject, index, ok) {
     const top = bank[subject].length - 1, id = bank[subject][index].id;
-    me.found[id] = Math.min(me.found[id] ?? 1, ok ? 1 : 0);
+    me.found[id] = ok ? 1 : 0;
     const way = ok ? 1 : -1;
     const turned = me.direction && way !== me.direction;
     me.direction = way;
     me.turns++;
     if (turned) me.turned++;
     const next = index + way;
-    if (next >= 0 && next <= top && me.turns < 6 && !(me.turned >= 2)) {
+    if (next >= 0 && next <= top && me.turns < 10 && me.turned < 3) {
       me.level = next;
       return;
     }

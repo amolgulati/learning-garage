@@ -30,17 +30,19 @@ function play(answer, { days = 60, perDay = 8, seed = 7, each } = {}) {
 const stepOf = (turn) => bank[turn.subject].findIndex((s) => s.id === turn.skill);
 
 test('a player who knows everything up to a step is placed near it in two days', () => {
-  const misplaced = [];
+  const misplaced = [], offs = {};
   for (const subject of ['reading', 'math']) {
     for (let known = 0; known < bank[subject].length - 1; known++) {
       for (let seed = 1; seed <= 20; seed++) {
         // A real player sometimes slips, and sometimes guesses right.
         const { learner } = play((t, r) => r() < (stepOf(t) <= known ? 0.95 : 0.1), { days: 2, seed: seed * 97 });
         const off = level(learner, subject) - Math.min(known + 1, bank[subject].length - 1);
+        offs[off] = (offs[off] || 0) + 1;
         if (off < -3 || off > 1) misplaced.push([subject, known, seed, off]);
       }
     }
   }
+  console.log('steps from the true level', JSON.stringify(offs));
   assert.ok(misplaced.length <= 34, JSON.stringify(misplaced)); // at most one in ten
 });
 
@@ -139,12 +141,13 @@ test('two misses in a row bring an easier turn, and a step back takes three hard
   for (let day = 10; day < 13; day++) {
     const learner = on('math', 'add-10', saved, day);
     let missed = saved?.math.streak || 0;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       const turn = learner.next('math');
       if (missed === 2) { assert.ok(turn.easy); missed = 0; }
+      else if (turn.review) missed = 0;
       else if (!turn.model) missed++;
-      learner.report(turn, turn.easy ? right : wrong);
-      if (day < 12) assert.equal(level(learner, 'math'), 4, `day ${day} turn ${i}`);
+      learner.report(turn, turn.easy || turn.review ? right : wrong);
+      if (day < 12 || i < 2) assert.equal(level(learner, 'math'), 4, `day ${day} turn ${i}`);
     }
     saved = learner.save();
   }
