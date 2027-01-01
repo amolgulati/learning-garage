@@ -83,6 +83,9 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   }
   for (const subject of subjects) {
     const top = bank[subject].length - 1, me = state[subject];
+    // A save from before some steps were added counts its level without them.
+    const older = bank[subject].filter((s) => !s.added || saved?.[subject]?.skills?.[s.id]);
+    if (saved && older.length <= top) me.level = bank[subject].indexOf(older[Math.max(0, Math.min(older.length - 1, Math.round(me.level)))]);
     me.level = Math.max(0, Math.min(top, Math.round(me.level)));
     for (const step of bank[subject]) {
       const skill = me.skills[step.id];
@@ -363,7 +366,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     me.turns++;
     if (turned) me.turned++;
     const next = index + way;
-    if (next >= 0 && next <= top && me.turns < 12 && me.turned < 3) {
+    if (next >= 0 && next <= top && me.turns < bank[subject].length && me.turned < 3) {
       me.level = next;
       return;
     }
@@ -373,10 +376,13 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     me.finding = false;
     me.streak = 0;
     // Easier steps were skipped, not learned. Check one or two of them each day.
+    // A step beside the main path that wasn't tried, or was missed, stays open.
     for (let i = 0; i < me.level; i++) {
+      if (bank[subject][i].added && !me.found[bank[subject][i].id]) continue;
       pass(skillOf(subject, i), true);
       skillOf(subject, i).due = day + me.level - i;
     }
+    me.level = place(subject);
   }
 
   // Ready for the next step: nearly always right without help, on different items. Either five in
@@ -428,7 +434,9 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     if (ok) me.today.ok++;
     const hardToday = me.today.n >= 2 && me.today.ok / me.today.n < 0.5;
     const skill = skillOf(subject, me.level);
-    const stuck = skill.tries.length >= (skill.rested ? 9 : 14) && successes({ tries: skill.tries.slice(-9) }) <= 5;
+    const stuck = skill.tries.length >= (skill.rested ? 9 : 14) && successes({ tries: skill.tries.slice(-9) }) <= 5
+      // Steadily nearly there is stuck too, once it has gone on this long.
+      || skill.tries.length >= (skill.rested ? 18 : 24);
     if (((me.hard >= 2 && hardToday) || stuck) && me.level > 0) {
       // A step that was only skipped may be the real gap, so work on that first. Learned steps stay
       // learned: the hard one rests while the player goes on with something else or looks back.
@@ -469,7 +477,11 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     // A backup from before a step was added is still whole.
     if (plain(old?.reading?.skills)) {
       const skills = { ...old.reading.skills };
-      for (const step of bank.reading) if (step.added && !(step.id in skills)) skills[step.id] = newSkill();
+      for (const step of bank.reading) if (step.added && !(step.id in skills)) {
+        // Work on a step without its record is damage, not age.
+        if (step.words.some((w) => old.reading.seen?.['sentence:' + w])) return false;
+        skills[step.id] = newSkill();
+      }
       old = { ...old, reading: { ...old.reading, skills } };
     }
     if (old?.version !== 1 || !same(newState(), old) || !whole(old.day)) return false;

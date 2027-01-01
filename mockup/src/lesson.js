@@ -16,6 +16,8 @@ const slingPlay = {
       controls[id].focus({ preventScroll: true });
       lastStill = '';
     };
+    // Space on the speaker, the bulb or a word presses that button.
+    if (key === ' ' && /^(speaker|clue|word)/.test(document.activeElement.id)) return;
     if (key === ' ') return () => {
       const focused = document.activeElement.id;
       fling(aim || (this.targets.includes(focused) && focused));

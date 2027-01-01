@@ -30,7 +30,7 @@ words = {w for part in re.findall(r"words: '([^']+)'\.split\(' '\)", teaching) f
 scenes = {s for part in re.findall(r"words: '([^']+)'\.split\('\|'\)", teaching) for s in part.split("|")}
 sentences = {"r_" + s.replace(" ", "-") for s in scenes}
 needed = {f"{kind}_{w}" for w in words for kind in "ws"} | sentences
-needed |= {f"w_{w}" for w in "the is on in a has it".split()}
+needed |= {f"w_{w}" for w in "the is on in a has it".split()} | {"readAsk", "readModel", "readTogether", "tapWord"}
 wrong = set(lengths) ^ recorded | needed - recorded | (words | sentences) - set(marks)
 if wrong:
     raise SystemExit(f"Speech files don't match: {sorted(wrong)}")

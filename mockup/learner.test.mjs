@@ -373,7 +373,32 @@ test('a save from before the sentence steps keeps its progress and reads sentenc
 });
 
 test('hard sentences never hold up new letter patterns', () => {
-  const { learner } = play((t) => t.type !== 'sentence', { days: 40 });
-  const row = learner.summary().reading.find((s) => s.id === 'teams');
-  assert.ok(['learned', 'learning'].includes(row.state), row.state);
+  let n = 0;
+  for (const answer of [() => false, () => ++n % 3 > 0]) {
+    const { learner } = play((t) => t.type !== 'sentence' || answer(), { days: 60 });
+    const row = learner.summary().reading.find((s) => s.id === 'teams');
+    assert.ok(['learned', 'learning'].includes(row.state), row.state);
+  }
+});
+
+test('placement saved before the sentence steps carries on from the same step', () => {
+  const old = createLearner({ bank, spelling, pictures, alike, day: 10, random: seeded(4) }).save();
+  for (const s of bank.reading) if (s.added) delete old.reading.skills[s.id];
+  Object.assign(old.reading, { started: true, level: 7, turns: 6, direction: 1, found: { 'short-a': 1, 'silent-e': 1 } });
+  assert.ok(createLearner.valid(old));
+  const learner = on('reading', null, old, 11);
+  const turn = learner.next('reading');
+  assert.equal(turn.skill, 'teams');
+  for (let i = 0; i < 4; i++) learner.report(learner.next('reading'), right);
+  const row = learner.summary().reading.find((s) => s.id === 'sentences');
+  assert.equal(row.state, 'not tried');
+  assert.equal(learner.summary().reading.find((s) => s.current)?.id, 'sentences');
+});
+
+test('a backup with sentence work but no record of the step is refused', () => {
+  const old = on('reading', 'stories').save();
+  delete old.reading.skills.stories;
+  assert.ok(createLearner.valid(old));
+  old.reading.seen['sentence:pig on bus has hat'] = old.count = 1;
+  assert.ok(!createLearner.valid(old));
 });

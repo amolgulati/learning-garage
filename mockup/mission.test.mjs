@@ -390,3 +390,23 @@ test('a lock that runs the write but never settles reports the disk result once'
   assert.equal(store.record().revision, 1);
   assert.equal(store.record().crew.won, 1);
 });
+
+test('only one picture can match a sentence, and a heard word still leaves a second try', () => {
+  const plan = { subject: 'reading', skill: 'sentences', type: 'sentence', word: 'cat on bed', model: false,
+    key: 'sentence:cat on bed', others: ['pig on bed', 'cat on rug'] };
+  const store = storage(), run = open(store);
+  const check = others => run('validPlan(' + JSON.stringify({ ...plan, others }) + ')');
+  assert.ok(check(plan.others));
+  for (const others of [['cat on bed has map', 'pig on bed'], ['cat on bed', 'pig on bed'], ['pig on rug', 'cat on rug'],
+    ['fox on bed', 'pig on bed'], ['cat in bed', 'pig on bed'], ['pig on bed', 'pig on bed'], ['cat on moon', 'pig on bed']])
+    assert.ok(!check(others), others.join());
+  run("progress.mission.subject = 'reading'; currentPlan = " + JSON.stringify(plan) + "; begin(turnFor(currentPlan)); turn.activate('word0')");
+  assert.ok(run('turn.result.first'));
+  run("turn.activate('word1')");
+  assert.ok(run('!turn.result.first && turn.result.help'));
+  const later = open(store);
+  later('beginTurn()');
+  assert.ok(later('!turn.result.first && !retry'));
+  later('turn.land(turn.targets.find(id => choices[id] !== turn.word))');
+  assert.ok(later('turn.misses === 1 && !guideAfterModel && !turn.result.guided'));
+});

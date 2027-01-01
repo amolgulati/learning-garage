@@ -54,9 +54,9 @@ function readSentence({ word: scene, others, model = false }) {
       controls.speaker.hidden = false;
       controls.clue.hidden = guiding;
       controls.clue.setAttribute('aria-label', 'Read it with me');
-      words.forEach((word, i) => {
+      words.forEach((_, i) => {
         controls['word' + i].hidden = guiding;
-        controls['word' + i].setAttribute('aria-label', 'Say the word ' + plain(word));
+        controls['word' + i].setAttribute('aria-label', 'Say word ' + (i + 1));
       });
       for (const id of blocks) {
         controls[id].hidden = false;
@@ -64,11 +64,6 @@ function readSentence({ word: scene, others, model = false }) {
         controls[id].setAttribute('aria-label', sentencesOf(choices[id]).flat().join(' '));
         if (guiding && !controls[id].disabled) aim = id;
       }
-    },
-    keys(key) {
-      // Space on a chosen word says that word.
-      if (key === ' ' && wordButtons.includes(document.activeElement.id)) return;
-      return slingPlay.keys.call(this, key);
     },
     activate(id) {
       if (id === 'speaker') return enter(state === 'guide' ? 'guide' : 'repeating', this.prompt);
@@ -186,6 +181,8 @@ const heads = {
   cat: [0.36, 0.17], dog: [0.42, 0.1], pig: [0.36, 0.2], fox: [0.4, 0.2], hen: [0.66, 0.12], bug: [0.36, 0.42],
   frog: [0.48, 0.14], chick: [0.48, 0.14], crab: [0.5, 0.42], seal: [0.75, 0.3], snail: [0.84, 0.3],
 };
+// Where the feet are in the pictures that end early, so nobody floats.
+const feet = { pig: 0.9, bug: 0.82, frog: 0.84, crab: 0.84, seal: 0.88, snail: 0.8 };
 function drawMoment(scene) {
   const { who, where, place, thing } = partsOf(scene);
   const beside = thing && thing !== 'hat', size = place ? 128 : 176;
@@ -197,7 +194,7 @@ function drawMoment(scene) {
     x = (seatX - 0.5) * w - (beside ? 22 : 0);
     foot = box[1] + (seatY - 0.5) * w;
   } else shadow(0, 122, 110, 10, 0.21);
-  const y = foot - size * 0.45;
+  const y = foot - size * ((feet[who] || 0.96) - 0.5);
   sprite(who, x, y, size);
   if (where === 'in') {
     // Draw the front of the open box again, over the animal's feet.

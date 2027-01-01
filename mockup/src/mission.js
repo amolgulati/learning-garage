@@ -41,7 +41,7 @@ function validPlan(plan) {
     return Array.isArray(others) && others.length === 2 && others[0] !== others[1] && others.every(other => {
       if (typeof other !== 'string') return false;
       const parts = partsOf(other), changed = ['who', 'place', 'thing'].filter(k => parts[k] !== mine[k]);
-      return sceneOf(parts) === other && changed.length === 1
+      return sceneOf(parts) === other && changed.length === 1 && mine[changed[0]] && parts[changed[0]]
         && known.some(x => x[changed[0]] && x[changed[0]] === parts[changed[0]])
         && (!parts.place || known.some(x => x.place === parts.place && x.where === parts.where))
         && !alike.some(group => group.includes(parts[changed[0]]) && group.includes(mine[changed[0]]));
@@ -311,7 +311,9 @@ function beginTurn() {
     if (saved.space) turn.startSpace(saved.space);
     Object.assign(turn.result, saved.result);
     turn.misses = saved.misses;
-    if (['picture', 'sentence'].includes(plan.type)) retry = !turn.result.first;
+    if (plan.type === 'picture') retry = !turn.result.first;
+    // Hearing one word still leaves a second try.
+    if (plan.type === 'sentence') retry = turn.misses > 0;
     if (turn.misses >= 2 || (!turn.row && turn.result.guided)) {
       turn.result.guided = true;
       if (turn.subject === 'math') turn.showCount();
