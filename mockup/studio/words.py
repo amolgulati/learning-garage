@@ -945,9 +945,45 @@ def w_train():
         ball(white, (x, 0, z), r)
 
 
+# Dr. Goo's slime machine, for the mission. Not a word, but it shares these tools.
+def w_machine():
+    slime = mat('b53cff', 0, 0.12, 0.25)
+    box(ink, (0, 0, 0.35), (4.3, 1.9, 0.5), 0.15)
+    for s in (-1, 1):
+        for x in (-1.55, -0.5, 0.55, 1.55):
+            pipe(rubber, (x, s * 0.75, 0.3), (x, s * 1.05, 0.3), 0.42, 0.06)
+            pipe(gold, (x, s * 1.04, 0.3), (x, s * 1.09, 0.3), 0.22)
+    box(violet, (0, 0, 1.05), (3.7, 1.7, 1.1), 0.25)
+    box(lime, (0, -0.02, 0.72), (3.75, 1.72, 0.13), 0.05)
+    lathe(slime, [(0, 0), (0.95, 0), (1.0, 0.2), (1.0, 1.35), (0.85, 1.5), (0, 1.55)], (-0.55, 0, 1.6))
+    lathe(mint, [(1.04, 0), (1.08, 0.05), (1.08, 0.18), (1.04, 0.22)], (-0.55, 0, 1.6))
+    lathe(mint, [(1.04, 0), (1.08, 0.05), (1.08, 0.18), (1.04, 0.22)], (-0.55, 0, 2.85))
+    for x, y, z, r in ((-1.0, -0.85, 2.0, 0.16), (-0.3, -0.97, 2.5, 0.22), (-0.75, -0.95, 2.72, 0.1), (-0.1, -0.88, 2.0, 0.12)):
+        ball(mat('efb0ff', 0, 0.1, 0.2), (x, y, z), (r, 0.07, r))
+    lathe(steel, [(0, 0.6), (0.5, 0.42), (1.0, 0.1), (1.05, 0)], (-0.55, 0, 3.1))
+    pipe(red, (-0.55, 0, 3.6), (-0.55, 0, 4.0), 0.12)
+    ball(mat('ff2d4d', 0, 0.2, 1.5), (-0.55, 0, 4.1), 0.24)
+    # Slime cannon
+    tube(steel, [(0.55, 0, 2.1), (1.15, 0, 2.5), (1.5, 0, 2.2), (1.5, 0, 1.55)], 0.2)
+    pipe(lime, (1.05, -0.2, 2.75), (2.5, -0.45, 3.4), 0.34, 0.08)
+    pipe(ink, (2.42, -0.44, 3.36), (2.6, -0.47, 3.44), 0.44, 0.06)
+    pipe(slime, (2.5, -0.45, 3.4), (2.63, -0.475, 3.455), 0.33)
+    ball(slime, (2.6, -0.5, 3.05), (0.12, 0.12, 0.26))
+    # An angry face made of dials
+    for x in (-1.15, 0.0):
+        pipe(white, (x, -0.82, 1.2), (x, -0.95, 1.2), 0.32, 0.04)
+        ball(black, (x + 0.06, -0.97, 1.17), (0.14, 0.06, 0.15))
+        box(ink, (x, -1.0, 1.48), (0.62, 0.1, 0.13), 0.04, (0, 0.35 if x < -0.5 else -0.35, 0))
+    for k in range(5):
+        box(white, (-1.0 + k * 0.21, -0.88, 0.86), (0.17, 0.08, 0.17), 0.03)
+    for z in (1.05, 1.35):
+        pipe(gold, (1.1, -0.84, z), (1.1, -0.95, z), 0.13)
+        pipe([red, glow][z > 1.2], (1.5, -0.84, z), (1.5, -0.95, z), 0.1)
+
+
 # camera turn and height in degrees, where the usual view doesn't suit
 views = {
-    'map': (0, 0), 'fin': (0, 8), 'nut': (0, 6), 'pin': (0, 0), 'pen': (0, 0), 'web': (0, 0),
+    'machine': (12, 8), 'map': (0, 0), 'fin': (0, 8), 'nut': (0, 6), 'pin': (0, 0), 'pen': (0, 0), 'web': (0, 0),
     'kite': (0, 0), 'bone': (0, 0), 'leaf': (0, 0), 'moon': (12, 0), 'hand': (0, 0), 'flag': (0, 0),
     'fish': (0, 0), 'shell': (0, 0), 'ring': (22, 8), 'moth': (0, 0), 'bat': (0, 0), 'rain': (0, 0),
     'rug': (-25, 48), 'dish': (0, 42), 'pan': (-12, 42), 'nest': (0, 30), 'rope': (0, 40),
@@ -979,7 +1015,7 @@ def fit_camera(turn, height):
     return span, right * (max(xs) + min(xs)) / 2 + up * (max(ys) + min(ys)) / 2
 
 
-words = [k[2:] for k in list(globals()) if k.startswith('w_')]
+words = [k[2:] for k in list(globals()) if k.startswith('w_')]  # the machine too
 for name in names or words:
     globals()['w_' + name]()
     b.context.view_layer.update()
@@ -989,7 +1025,7 @@ for name in names or words:
     for o in list(scene.objects):
         if not o.parent:
             o.matrix_world = __import__('mathutils').Matrix.Scale(3 / span, 4) @ o.matrix_world
-    size = 200 if fast else 400
+    size = 200 if fast else 640 if name == 'machine' else 400
     render(name, size, size, 3, target * 3 / span, turn, height, True)
     png = Path('art') / (name + '.png')
     if not fast:

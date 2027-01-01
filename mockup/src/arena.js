@@ -170,10 +170,7 @@ function opening(t) {
   sprite('hero', 279, H * 0.86 - Math.min(198, H * 0.254), Math.min(401, H * 0.493));
   sprite('bot', 91, H * 0.49 + 7 * Math.sin(t * 2.7), 154, -0.16);
   logo(353, H * 0.202, Math.min(0.96, H / 910));
-  if (state === 'start') {
-    action('READ', t);
-    action('COUNT', t, 'count');
-  } else {
+  if (state === 'warming') {
     // A short voice indicator ties the introduction to the robot.
     c.save();
     c.translate(640, H - 85);
@@ -199,12 +196,7 @@ function action(label, t, id = 'mainAction') {
   rect(-a + 7, -b + 7, w - 14, b * 2 - 14, '#0000', b - 7, '#fff58c', 4);
   rect(-a + 40, -b + 9, w * 0.39, 5, '#fffde8', 3);
   const sx = -a + 63;
-  if (label === 'COUNT') {
-    for (const [dx, dy] of [[0, -15], [-16, 13], [16, 13]]) oval(sx + dx, dy, 10, 10, navy);
-  } else if (label === 'READ') {
-    for (const d of [-1, 1])
-      poly(navy, sx + d*3, -16, sx + d*26, -23, sx + d*26, 15, sx + d*3, 22);
-  } else {
+  {
     const dx = quiet ? 0 : Math.sin(t * 5) * 3;
     poly(navy, sx - 15 + dx, -24, sx + 23 + dx, 0, sx - 15 + dx, 24);
   }
