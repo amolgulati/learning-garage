@@ -30,44 +30,29 @@ Internet connection or running helper is needed to play after setup.
 CHECK OFFLINE REOPENING
 • Stop setup, disable Wi-Fi and cellular, close the game tab and quit
   Safari or the Home Screen app. Reopen from your bookmark, icon or Mac
-  file. Read and Count should appear without the setup window.
-• Turn up the volume. After each stunt, look for Next and the house.
-  Next switches subjects. The house lets you start over.
-• For pictures, push the tire toward a gate or pull down in the
-  opposite direction. Release when the dotted line points at your
-  choice. Tapping the picture also throws the tire.
-• On the road, drag the truck or tap a number. Press Stomp to answer.
-  The voice says to drive to the number, then stomp.
-• On a keyboard, use the left and right arrows to aim or drive.
-  Up aims at the middle letter block. Space throws or stomps.
-  Enter activates a focused gate or block.
-• Tap Count. When the trucks stop, tap each truck. Tap the same
-  truck twice and check that only one dot appears for it. Drive from
-  1 past 5 to 7. Nothing should happen until you press Stomp. Return
-  to 5, press Stomp, watch the groups match 3 + 2 = 5 and press Launch.
-• Tap Next. Try the speaker. It should repeat just the directions.
-  Choose the sun, Launch, then Next. The trucks should have no dots.
-  Count them, Stomp at 3, try the light bulb and then Stomp at 2.
-  Check that Stomp now works only at the highlighted 5. Launch again.
-• Tap the house, then Read. Check that the word is sun again.
-  Choose the sock. Listen for connected sounds, then the word at
-  normal speed. Try the bulb and choose the sock again. Follow the
-  highlighted gate and Launch. Watch for the same jump and smash.
-• Tap Next, count the trucks, Stomp at 5, Launch and tap Next.
-  Listen for the start of “robot”. Both pictures should be available.
-  Try the speaker, choose the running hero and Launch. Next brings
-  back the trucks. After that stunt, Next starts Build a word.
-• Build sun one sound at a time. Tap a block or fling the tire.
-  Straight up or down aims at the middle block. Try the speaker
-  for the question and word, then the bulb for a slow stretch.
-  Miss twice on one space. Hit the glowing block. Check that
-  all three blocks work again on the next space. Finish and
-  Launch. Count again, then build run. After one more count,
-  Next returns to the sun and sock pictures.
+  file. Play should appear without the setup window.
+• Turn up the volume and tap Play. Reading and number turns take
+  turns. Each answer earns a stunt. The last one is the showdown.
+• For pictures and letters, push the tire toward your choice, pull it
+  back, or just tap your choice.
+• On the road, drag the ride or tap a number. Press Stomp to answer.
+• On a keyboard, aim or drive with the arrows. Press Space to throw
+  or stomp.
+• The speaker repeats the question. The bulb gives help.
+• In the showdown, tap your ride five times. Then pull it back and
+  let go, or tap it.
+• After the mission, close the game and open it again. The new racer
+  or ride should still be there. The next mission opens tomorrow.
+
+FOR GROWN-UPS
+Hold the gear on the title for two seconds and answer the question.
+See what was practiced, change the level or the length, allow one more
+mission today, or copy a backup of the progress.
 
 IF IT DOESN'T OPEN
 Check the exact filename, Safari profile and bookmark address. A private
 tab, deleting website data, removing the app or storage pressure can
 remove the offline copy. Repeat setup from the ZIP and open the same
 bookmark or icon with the helper still visible. On Mac, keep the HTML
-file downloaded. The game does not save personal information or progress.
+file downloaded. Progress stays in this browser on this device and is
+never sent anywhere. Deleting website data also deletes the progress.

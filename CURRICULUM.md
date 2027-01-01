@@ -72,6 +72,16 @@ Track each skill separately. A completed adventure measures participation. Indep
 | Parent observation | Show separately with the skill and support needed. Do not silently change game accuracy. |
 | No evidence | Mark unassessed. Never count absence as an error. |
 
+**What the game does today**
+
+- *Finding a level.* Each subject starts at its second step. A right first try moves up one step and a miss moves down one, until the direction has changed three times or ten turns have passed.
+- *Moving up.* A step needs at least 8 tries on at least 2 days, with 9 of the last 10 right first time and without help. A player who gets the first five right, including two built words, moves on sooner. Words chosen from pictures can be guessed, so reading steps also need built words.
+- *Looking back.* About one turn in four is an older step, due after 1, 3, 7, 14 and then 30 days. A miss brings it back the next day.
+- *Making it easier.* Two misses in a row give an easier next turn. Three hard days in a row step back.
+- A modeled turn, a hint or a second go at the same item on the same day never counts as success alone.
+
+These numbers come from simulated players. The rules below were the starting point.
+
 **Initial decision rules, subject to testing**
 
 - Use a recent set of at least ten varied opportunities for a skill across at least two practice days. Short missions can contribute over time.
