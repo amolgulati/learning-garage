@@ -5,7 +5,7 @@ import socket
 import subprocess
 import sys
 import time
-from itertools import permutations
+from itertools import combinations
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from pathlib import Path
@@ -21,6 +21,8 @@ parser.add_argument("--screens", type=Path)
 parser.add_argument(
     "--installed", action="store_true", help="Install the ZIP and exercise the saved Safari URL"
 )
+parser.add_argument("--input", choices=["tap", "drag", "keys"], default="tap",
+                    help="How to answer on the two-miss paths")
 parser.add_argument("--desktop", action="store_true")
 parser.add_argument("--width", type=int, default=1180)
 parser.add_argument("--height", type=int, default=820)
@@ -32,7 +34,10 @@ args = parser.parse_args()
 
 # Exercise the shared reward without adding an activity to the packaged game.
 ADD_MATH_TURN = """() => {
-    window.standIn = {subject: 'math', begin() { ready(); }};
+    window.standIn = {
+        subject: 'math', begin() { ready(); }, controls() {}, draw() { race(0); },
+        still() { return false; }, advance() {}, activate() {}, keys() {}, drag() {},
+    };
     turns.math.push(standIn);
 }"""
 
@@ -76,6 +81,7 @@ def test_game(page, url, installed=False):
             return fillPath.apply(this, arguments);
         };
     """)
+    page.emulate_media(reduced_motion="reduce" if args.math else "no-preference")
     response = page.goto(url)
     if installed:
         assert response.from_service_worker
@@ -88,10 +94,22 @@ def test_game(page, url, installed=False):
         const start = AudioBufferSourceNode.prototype.start;
         window.spoken = [];
         window.activityName = () => turn === sun ? 'sun' : turn === run ? 'run'
-            : turn === counting ? 'counting' : turn === window.standIn ? 'stand-in' : 'unknown';
+            : turn === turns.math[0] ? 'counting' : turn === window.standIn ? 'stand-in' : 'unknown';
+        const drawSprite = sprite;
+        sprite = function(name, x, y, width, ...args) {
+            if (name === 'wheel' || name === 'truck') {
+                const box = canvas.getBoundingClientRect();
+                painted.push({sprite: name, x: box.x + (x-width/2)*box.width/W,
+                    y: box.y + (y-width*art[name].height/art[name].width/2)*box.height/H,
+                    width: width*box.width/W,
+                    height: width*art[name].height/art[name].width*box.height/H});
+            }
+            return drawSprite(name, x, y, width, ...args);
+        };
         const drawWord = word;
         word = function(text, ...args) {
             if (state === 'end') painted.push({finish: text});
+            if (text === 'STOMP') painted.push({action: text});
             return drawWord(text, ...args);
         };
         AudioBufferSourceNode.prototype.start = function(...args) {
@@ -115,10 +133,14 @@ def test_game(page, url, installed=False):
             assert page.evaluate("activityName()") == current, f"Turn changed at {state}"
         print("Reached", state, flush=True)
 
+    def settle():
+        page.wait_for_function("() => !pending.length")
+
     def choose(label):
         control = page.get_by_role("button", name=label, exact=True)
         assert control.is_enabled()
         (control.click if args.desktop else control.tap)()
+        settle()
 
     def shot(name):
         if args.screens:
@@ -132,6 +154,105 @@ def test_game(page, url, installed=False):
                 requestAnimationFrame(() => requestAnimationFrame(() => done([...painted])));
             });
         })""")
+
+    def center(box):
+        return box["x"] + box["width"]/2, box["y"] + box["height"]/2
+
+    def layout(sprite, ids, drawn):
+        boxes = {name: page.locator("#" + name).bounding_box() for name in ids}
+        boxes[sprite] = next(p for p in drawn if p.get("sprite") == sprite)
+        for name, box in boxes.items():
+            assert box and 0 <= box["x"] < box["x"] + box["width"] <= args.width, name
+            assert 0 <= box["y"] < box["y"] + box["height"] <= args.height, name
+        for a, b in combinations(boxes, 2):
+            u, v = boxes[a], boxes[b]
+            assert (u["x"] + u["width"] < v["x"] or v["x"] + v["width"] < u["x"]
+                    or u["y"] + u["height"] < v["y"] or v["y"] + v["height"] < u["y"]), (a, b)
+        return boxes
+
+    def sprite_center(name):
+        return center(next(p for p in repaint() if p.get("sprite") == name))
+
+    def interrupted_drags(sprite):
+        # Use real pointer capture. Inject interruptions Playwright can't generate with mouse.up().
+        before = page.evaluate("[state, spoken.length, retry, mistakes, position]")
+        x, y = sprite_center(sprite)
+        for case in ["short", "pointercancel", "second", "blur", "resize"]:
+            page.mouse.move(x, y)
+            page.mouse.down()
+            assert page.evaluate("!!pointer?.drag")
+            if case == "short":
+                page.mouse.move(x+3, y-4)
+            else:
+                page.mouse.move(x+160, y-85)
+                settle()
+                assert page.evaluate("aim === 'right'" if sprite == "wheel" else "position === 2")
+                if case == "second":
+                    page.evaluate("""() => {
+                        const target = controls.left.hidden ? controls.stomp : controls.right;
+                        const opts = {pointerId: 801, isPrimary: false, pointerType: 'touch', bubbles: true};
+                        for (const type of ['pointerdown', 'pointerup'])
+                            target.dispatchEvent(new PointerEvent(type, opts));
+                        target.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));
+                    }""")
+                elif case == "pointercancel":
+                    page.evaluate("""canvas.dispatchEvent(new PointerEvent('pointercancel',
+                        {pointerId: pointer.id, bubbles: true}))""")
+                elif case == "resize":
+                    page.set_viewport_size({"width": args.width - 20, "height": args.height})
+                    page.wait_for_function("() => !pointer")
+                else:
+                    page.evaluate("window.dispatchEvent(new Event('blur'))")
+            page.mouse.up()
+            if case == "resize":
+                page.set_viewport_size({"width": args.width, "height": args.height})
+                repaint()
+            settle()
+            assert page.evaluate("!pointer && !pull && !aim")
+            assert page.evaluate("[state, spoken.length, retry, mistakes, position]") == before, case
+
+    def throw(label, method, pull_back=False):
+        button = page.get_by_role("button", name=label, exact=True)
+        side = button.get_attribute("id")
+        before = page.evaluate("spoken.length")
+        if method == "drag":
+            x, y = sprite_center("wheel")
+            tx, ty = center(button.bounding_box())
+            page.mouse.move(x, y)
+            page.mouse.down()
+            if pull_back:
+                page.mouse.move(x - (tx-x)*0.32, y+65, steps=5)
+            else:
+                page.mouse.move(tx, ty, steps=5)
+            assert page.evaluate("aim") == side
+            assert len([p for p in repaint() if p.get("dot") == "#fff896"]) >= 6
+            page.mouse.up()
+            settle()
+        elif method == "keys":
+            page.locator("#speaker").focus()
+            page.keyboard.press("ArrowLeft" if side == "left" else "ArrowRight")
+            settle()
+            assert page.evaluate("aim") == side
+            if pull_back:
+                page.locator("#speaker").focus()
+            elif page.evaluate("state !== 'guide'"):
+                # Moving focus alone must not override the arrow selection.
+                page.locator("#right" if side == "left" else "#left").focus()
+            page.keyboard.press("Space")
+            settle()
+        elif method == "enter":
+            button.focus()
+            page.keyboard.press("Enter")
+            settle()
+        else:
+            choose(label)
+        if args.math:
+            assert page.evaluate("state !== 'throwing' && spoken.length") == before + 1
+        else:
+            assert page.evaluate("state === 'throwing' && spoken.length") == before
+            assert page.evaluate("!document.querySelector('button:not([hidden])')")
+            page.keyboard.press("ArrowRight")
+            page.keyboard.press("Space")
 
     def start_turn(name, button="Next"):
         nonlocal current
@@ -154,6 +275,7 @@ def test_game(page, url, installed=False):
             for label in [name, "sock" if name == "sun" else "rest"]:
                 assert page.get_by_role("button", name=label, exact=True).is_enabled()
             assert page.evaluate("voice.buffer===clips.ask" if name == "sun" else "voice.buffer===clips.yourTurn")
+            layout("wheel", ["left", "right", "speaker", "clue"], repaint())
             shot(name + "Question")
 
     def stunt():
@@ -171,8 +293,8 @@ def test_game(page, url, installed=False):
         shot(current + "Finish")
         print("Completed", current, flush=True)
 
-    def reward(word):
-        choose(word)
+    def reward(word, method="tap"):
+        throw(word, method)
         wait("open")
         page.wait_for_timeout(1660)
         shot(word + "Open")
@@ -192,9 +314,12 @@ def test_game(page, url, installed=False):
         wait(after)
         assert page.evaluate("spoken")[before:] == [prompt]
 
-    def model(word, choice, guided=False):
+    def model(word, choice, guided=False, method="tap"):
         before = page.evaluate("spoken.length")
-        choose(choice)
+        if choice == "Help me blend":
+            choose(choice)
+        else:
+            throw(choice, method, pull_back=guided)
         wait("blend")
         page.wait_for_timeout(805)
         shot(word + "Blend")
@@ -210,29 +335,67 @@ def test_game(page, url, installed=False):
         if guided:
             shot(word + "Guide")
             replay(prompt, "guide")
-            assert page.get_by_role("button", name=other).is_disabled()
+            wrong = page.get_by_role("button", name=other)
+            assert wrong.is_disabled()
+            x, y = sprite_center("wheel")
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(*center(wrong.bounding_box()))
+            assert page.evaluate("!aim")
+            page.mouse.up()
+            settle()
+            assert page.evaluate("state === 'guide' && !pull")
 
     def check_count_round(guided=False):
-        def check_total_positions():
-            # In every order, each visible numeral sits in the middle of its own button.
-            drawn_order = page.evaluate("counting.totals")
-            # Look at the round as dealt first, before the test moves anything.
-            for order in [None, *permutations([2, 3, 5])]:
-                if order:
-                    page.evaluate("order => { counting.totals = order; resize(); }", list(order))
-                order = order or drawn_order
-                drawn = repaint()
-                boxes = [page.locator(f"#total{n}").bounding_box() for n in order]
-                for a, b in zip(boxes, boxes[1:]):
-                    assert a["x"] + a["width"] < b["x"], "Totals overlap"
-                for n in order:
-                    box = page.locator(f"#total{n}").bounding_box()
-                    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-                    marks = [p for p in drawn if p.get("text") == str(n)]
-                    assert marks, f"{n} is not visible"
-                    for p in marks:
-                        assert p["alpha"] == 1 and abs(p["at"][0] - x) < 2 and abs(p["at"][1] - y) < 2, p
-            page.evaluate("order => { counting.totals = order; resize(); }", drawn_order)
+        def check_road():
+            drawn = repaint()
+            ids = [f"stop{n}" for n in range(1, 8)]
+            boxes = layout("truck", [*ids, "stomp", "speaker", "clue"], drawn)
+            assert any(p.get("action") == "STOMP" for p in drawn)
+            for a, b in zip(ids, ids[1:]):
+                assert boxes[a]["x"] + boxes[a]["width"] < boxes[b]["x"]
+            assert abs(center(boxes["truck"])[0] - center(boxes["stop1"])[0]) < 2
+            for n, name in enumerate(ids, 1):
+                x, y = center(boxes[name])
+                marks = [p for p in drawn if p.get("text") == str(n)]
+                assert marks, f"{n} is not visible"
+                for p in marks:
+                    assert p["alpha"] == 1 and abs(p["at"][0] - x) < 2 and abs(p["at"][1] - y) < 2, p
+                assert page.get_by_role("button", name=str(n), exact=True).is_enabled()
+
+        def drive_to(n, method):
+            before = page.evaluate("[state, mistakes, spoken.length]")
+            stop = page.locator(f"#stop{n}")
+            tx, _ = center(stop.bounding_box())
+            if method == "keys":
+                page.locator("#stop1").focus()
+                diff = n - page.evaluate("position")
+                for _ in range(abs(diff)):
+                    page.keyboard.press("ArrowRight" if diff > 0 else "ArrowLeft")
+                settle()
+            elif method == "drag":
+                x, y = sprite_center("truck")
+                page.mouse.move(x, y)
+                page.mouse.down()
+                page.mouse.move(tx, y, steps=12)
+                page.mouse.up()
+                settle()
+            else:
+                choose(str(n))
+            assert page.evaluate("[state, mistakes, spoken.length]") == before
+            assert page.evaluate("position") == n and stop.get_attribute("aria-pressed") == "true"
+            assert abs(sprite_center("truck")[0] - tx) < 2
+
+        def answer(n):
+            method = args.input if guided else "tap"
+            drive_to(n, method)
+            assert page.locator("#stomp").is_enabled()
+            if method == "keys":
+                page.locator("#speaker").focus()
+                page.keyboard.press("Space")
+                settle()
+            else:
+                choose("Stomp")
 
         def check_equation():
             drawn = repaint()
@@ -249,7 +412,7 @@ def test_game(page, url, installed=False):
 
         def count_trucks(help_first=False):
             assert page.evaluate("marked.size === 0 && mistakes === 0 && !pointNext && !offered && modelIndex === -1")
-            assert page.evaluate("[...counting.totals].sort().join() === '2,3,5'")
+            assert page.evaluate("position === 1")
             assert not page.locator("button:visible").count()
             shot("Arriving")
             wait("counting")
@@ -275,20 +438,26 @@ def test_game(page, url, installed=False):
             assert page.evaluate("marked.size === 1 && marked.has('truck4')")
             for n in [2, 5, 1]:
                 choose("Truck " + str(n))
-            assert page.evaluate("marked.size === 4 && state === 'counting' && controls.total5.hidden")
+            assert page.evaluate("marked.size === 4 && state === 'counting' && controls.stop5.hidden && controls.stomp.hidden")
             shot("FourMarks")
             choose("Truck 3")
             wait("total")
             assert page.evaluate("marked.size === 5 && spoken.at(-1) === 'howMany'")
             shot("Total")
-            check_total_positions()
-
-            for label in ["3", "2", "5"]:
-                assert page.get_by_role("button", name=label, exact=True).is_enabled()
+            check_road()
+            if help_first:
+                interrupted_drags("truck")
+                drive_to(7, "drag")  # Cross 5 without submitting.
+                for n in range(7, 0, -1):
+                    drive_to(n, "tap")
+                assert page.evaluate("state === 'total' && !mistakes && position === 1")
 
         def count_again(label, guided=False):
             before = page.evaluate("spoken.length")
-            choose(label)
+            if label == "Help me count":
+                choose(label)
+            else:
+                answer(int(label))
             wait("recount")
             assert not page.locator("button:visible").count()
             wait("modelCount")
@@ -300,13 +469,20 @@ def test_game(page, url, installed=False):
             ]
             choose("Hear the directions again")
             assert page.evaluate("spoken")[before+7:] == ["howMany"]
-            for label in ["3", "2"]:
-                assert page.get_by_role("button", name=label, exact=True).is_disabled() == guided
+            assert page.locator("#stomp").is_disabled() == guided
+            if guided:
+                for n in [1, 2, 3, 4, 6, 7]:
+                    drive_to(n, args.input)
+                    assert page.locator("#stomp").is_disabled()
+                    page.keyboard.press("Space")
+                    settle()
+                    assert page.evaluate("state === 'showFive' && mistakes === 2")
+                drive_to(2, args.input)
             shot("Guided" if guided else "Retry")
 
         def win():
             before = page.evaluate("spoken.length")
-            choose("5")
+            answer(5)
             wait("firstGroup")
             wait("secondGroup")
             wait("allTrucks")
@@ -339,20 +515,6 @@ def test_game(page, url, installed=False):
         win()
         expect("firstGroup", "secondGroup", "allTrucks", "goo")
 
-    def check_shuffle():
-        # The shuffle can produce all six orders.
-        assert page.evaluate("""() => {
-            const random = Math.random, seen = new Set();
-            for (const a of [0.2, 0.8]) for (const b of [0.1, 0.5, 0.9]) {
-                const values = [a, b];
-                Math.random = () => values.shift();
-                shuffleTotals();
-                seen.add(counting.totals.join());
-            }
-            Math.random = random;
-            return seen.size === 6;
-        }""")
-
     wait("start")
     shot("Start")
     if args.math:
@@ -362,6 +524,8 @@ def test_game(page, url, installed=False):
     else:
         start_turn("sun", "Read")
     assert page.evaluate("audio.state==='running' && Object.keys(clips).length===30")
+    if not args.math:
+        interrupted_drags("wheel")
     replay("ask")
     expect("intro", "ask", "ask")
     reward("sun")
@@ -381,7 +545,6 @@ def test_game(page, url, installed=False):
         choose("Home")
         wait("start")
         assert page.get_by_role("button", name="Read", exact=True).is_visible()
-        check_shuffle()
         start_turn("sun", "Read")
         expect("intro", "ask")
     else:
@@ -392,13 +555,13 @@ def test_game(page, url, installed=False):
         page.evaluate(ADD_MATH_TURN)
         wait("offer")
         assert page.evaluate("voice.buffer===clips.bulb")
-        model("sun", "sock")
+        model("sun", "sock", method=args.input)
         replay("ask", "retry")
         model("sun", "Help me blend")
-        model("sun", "sock", True)
+        model("sun", "sock", True, args.input)
         expect("intro", "ask", "bulb", "help", "slow", "sun", "again", "ask",
                "hint", "slow", "sun", "again", "hint", "slow", "sun", "guide", "ask")
-        reward("sun")
+        reward("sun", args.input)
         start_turn("counting")
         check_count_round()
         start_turn("run")
@@ -414,12 +577,25 @@ def test_game(page, url, installed=False):
         assert finished[4:] == ["sun", "counting", "run", "stand-in"]
         start_turn("sun")
         model("sun", "sock")
-        choose("sun")
+        throw("sun", "enter")
         wait("ready")
         expect("intro", "ask", "help", "slow", "sun", "again", "success")
         assert page.evaluate("new Set(spoken).size === 30")
         assert page.evaluate("spoken.slice(0,3).join(',')==='intro,ask,ask'")
         assert page.evaluate("spoken.filter(k=>k==='goo').length === 8")
+        # Also exercise run with two actual misses, separately from the hint-first path.
+        stunt()
+        expect("goo")
+        start_turn("counting")
+        check_count_round()
+        start_turn("run")
+        model("run", "rest", method=args.input)
+        model("run", "rest", True, args.input)
+        expect("bridge", "yourTurn", "help", "slowRun", "run", "again",
+               "hint", "slowRun", "run", "runGuide", "yourTurn")
+        reward("run", args.input)
+        assert finished[8:] == ["sun", "counting", "run"]
+        assert page.evaluate("spoken.filter(k=>k==='goo').length === 11")
 
     assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
     assert requests == [url], requests
@@ -462,13 +638,15 @@ def test_recovery(page):
 
     def tap(selector):
         (page.click if args.desktop else page.tap)(selector)
+        if selector != "#resume":
+            page.wait_for_function("() => !pending.length")
 
     def load(fault=""):
         if fault:
             faults.append(fault)
         page.goto(RECOVERY)
 
-    def stop_clock(state, kept):
+    def stop_clock(state, kept, resume_state=None):
         wait(state)
         snapshot = f"[turn.subject, turn.word, positions, entryClip, {kept}]"
         before = page.evaluate(snapshot)
@@ -477,12 +655,22 @@ def test_recovery(page):
             const at = audio.currentTime;
             Object.defineProperty(audio, 'currentTime', {get: () => at});
         }""")
+        if state == "total":
+            page.keyboard.press("Space")
+            page.keyboard.press("ArrowRight")
+            page.locator("#stomp").click()
         page.locator("#resume").wait_for()
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Space")
         assert page.evaluate("audio.state") == "running"
         assert page.locator("button:visible").count() == 1
         tap("#resume")
-        wait(state)
-        assert page.evaluate(snapshot) == before, "Recovery changed the attempt or order"
+        wait(resume_state or state)
+        after = page.evaluate(snapshot)
+        if resume_state:
+            assert after[3] == "ask" and before[3] is None
+            before[3] = "ask"
+        assert after == before, "Recovery changed the attempt or order"
         if state != "race":
             assert page.evaluate("voice.buffer === clips[entryClip]")
         assert not page.locator("#resume").is_visible()
@@ -511,6 +699,9 @@ def test_recovery(page):
 
     retry_speech("#mainAction", "ask")
     assert page.evaluate("turn === sun && voice.buffer === clips.ask")
+    tap("#left" if page.evaluate("choices.left") == "sock" else "#right")
+    stop_clock("throwing", "[retry, guideAfterModel, choices.left]", "ask")
+    assert page.evaluate("!retry && !guideAfterModel")
     tap("#clue")
     stop_clock("blend", "[retry, guideAfterModel, choices.left]")
     wait("retry")
@@ -522,15 +713,19 @@ def test_recovery(page):
 
     tap("#mainAction")
     wait("arriving")
-    assert page.evaluate("turn === counting && voice.buffer === clips.join")
+    assert page.evaluate("turn === turns.math[0] && voice.buffer === clips.join")
     wait("counting")
     for n in range(1, 6):
         tap(f"#truck{n}")
-    tap("#total3")
-    stop_clock("modelCount", "[mistakes, marked.size, counting.totals]")
+    tap("#stop3")
+    stop_clock("total", "[mistakes, marked.size, position]")
+    assert page.evaluate("!mistakes && position === 3")
+    tap("#stomp")
+    stop_clock("modelCount", "[mistakes, marked.size, position, modelIndex]")
     wait("tryAgain")
     assert page.evaluate("mistakes === 1")
-    tap("#total5")
+    tap("#stop5")
+    tap("#stomp")
     wait("ready")
     tap("#mainAction")
     wait("end")
@@ -542,11 +737,11 @@ def test_recovery(page):
     assert page.evaluate("turn === sun")
 
     retry_speech("#count", "arriving")
-    assert page.evaluate("turn === counting && voice.buffer === clips.join")
+    assert page.evaluate("turn === turns.math[0] && voice.buffer === clips.join")
     wait("counting")
     assert page.evaluate("!marked.size && !mistakes && voice.buffer === clips.touch")
     assert not errors, errors
-    print("PASS. Recovered from three stopped clocks, failed pictures and failed speech on both starts.")
+    print("PASS. Recovered from five stopped clocks, failed pictures and failed speech on both starts.")
 
 
 # Never leaves the test: the page route answers it.
