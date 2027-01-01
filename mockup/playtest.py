@@ -379,10 +379,17 @@ def test_content(page, url):
     # Every step, through the real learner. Each turn must have its words, pictures and sounds.
     problems = page.evaluate("""() => {
         const bad = [];
-        for (const word of new Set(bank.reading.flatMap(s => s.words)))
+        const scenes = bank.reading.filter(s => s.turns[0] === 'sentence').flatMap(s => s.words);
+        for (const word of new Set(bank.reading.flatMap(s => s.words).filter(w => !scenes.includes(w))))
             if (!art[word] || !speech['w_' + word] || !speech['s_' + word] || marks[word]?.length !== spelling(word).length
                 || marks[word][0] !== 0 || marks[word].some((at, i) => i && at <= marks[word][i - 1])
                 || marks[word].at(-1) >= lengths['s_' + word]) bad.push(word);
+        for (const scene of scenes) {
+            const clip = sentenceClip(scene), times = marks[clip], words = sentencesOf(scene).flat();
+            if (!speech[clip] || times?.length !== words.length || times.some((at, i) => i && at <= times[i - 1])
+                || times.at(-1) >= lengths[clip] || words.some(w => !speech['w_' + plain(w)])
+                || scene.split(' ').some((w, i) => i % 2 === 0 && !art[w])) bad.push(scene);
+        }
         const tester = createLearner({bank, spelling, alike, pictures: Object.keys(images), day: 1});
         for (const subject of ['reading', 'math']) for (const step of bank[subject]) {
             tester.override(subject, step.id);
@@ -442,7 +449,7 @@ def test_content(page, url):
     page.locator("#report select").first.select_option("blends")
     page.get_by_role("button", name="Set").first.click()
     page.get_by_text("Reading level changed.", exact=True).wait_for()
-    assert page.evaluate("learner.save().reading.level") == 5
+    assert page.evaluate("learner.save().reading.level") == 6
     backup = page.locator("#report textarea").input_value()
     page.evaluate("localStorage.clear()")
     page.reload()
@@ -452,10 +459,10 @@ def test_content(page, url):
     a, b = map(int, re.findall(r"\d+", page.locator("#report p").first.text_content()))
     page.fill("#report input", str(a * b))
     page.keyboard.press("Enter")
-    for text, level in (("not a backup", 1), ('{"version":1,"learner":{"version":1}}', 1), (backup, 5)):
+    for text, level in (("not a backup", 1), ('{"version":1,"learner":{"version":1}}', 1), (backup, 6)):
         page.locator("#report textarea").fill(text)
         page.get_by_role("button", name="Restore from this text").click()
-        if level == 5:
+        if level == 6:
             page.get_by_role("button", name="Replace it").click()
             page.get_by_text("Backup restored.", exact=True).wait_for()
             assert page.evaluate("chosen.won === 2")
@@ -634,6 +641,35 @@ def test_recovery(page, url):
     stop_clock("blend")
     wait(page, "ready")
     assert page.evaluate("turn.result.first")
+
+    story = {"subject": "reading", "skill": "stories", "type": "sentence", "word": "pig on bus has hat",
+             "others": ["pig on bus has cup", "cat on bus has hat"], "key": "sentence:pig on bus has hat"}
+    begin(story)
+    wait(page, "ask")
+    check_layout(page)
+    interrupted_drags("tire", lambda x, y: (x + 160, y - 85))
+    # "the" is given. Any other word counts as help.
+    only_wakes("#word4")
+    press(page, "#word4")
+    stop_clock("word")
+    wait(page, "ask")
+    assert page.evaluate("turn.result.first")
+    page.focus("#word1")
+    page.keyboard.press("Space")
+    wait(page, "word")
+    assert page.evaluate("turn.said === 1 && turn.result.help && !turn.result.first")
+    wait(page, "ask")
+    press(page, "#clue")
+    stop_clock("blend")
+    wait(page, "retry")
+    press(page, "#" + page.evaluate("turn.targets.find(id => choices[id] !== turn.word)"))
+    wait(page, "guide")
+    assert page.evaluate("turn.result.guided")
+    check_layout(page)
+    press(page, "#" + page.evaluate("turn.targets.find(id => choices[id] === turn.word)"))
+    wait(page, "readBack")
+    stop_clock("readBack")
+    wait(page, "ready")
 
     add = {"subject": "math", "skill": "add-5", "type": "add", "a": 3, "b": 2, "total": 5, "answer": 5,
            "hidden": False, "model": False, "key": "3,2"}

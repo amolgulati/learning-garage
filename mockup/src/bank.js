@@ -1,6 +1,8 @@
 // What the game can teach, in teaching order. Data only. learner.js decides what comes next.
 // Each word lists the letters that share a truck, so sh is one truck. In "a_e" words the
-// last truck is the silent e.
+// last truck is the silent e. Sentence steps list scenes: 'cat on bed has map' is "The cat is on
+// the bed. It has a map." A step builds on the one before it unless `after` names others.
+// `added` marks steps that older saves and backups don't know.
 const bank = {
   reading: [
     {
@@ -21,7 +23,12 @@ const bank = {
       words: 'sun run nut rug bug cup bus net hen pen bed web jet'.split(' '),
     },
     {
-      id: 'pairs', label: 'Read two letters with one sound, such as ship and duck', turns: ['picture', 'build'],
+      // Every word here uses sounds from the steps above, apart from "the" and "a".
+      id: 'sentences', label: 'Read a short sentence, such as The cat is on the bed', turns: ['sentence'], added: true,
+      words: 'cat on bed|dog on rug|pig on bus|fox in box|hen on log|bug on van|cat has hat|dog has map|pig has fan|fox has net|hen has bag|bug has cup|pig in box|cat on log'.split('|'),
+    },
+    {
+      id: 'pairs', after: ['short-ue'], label: 'Read two letters with one sound, such as ship and duck', turns: ['picture', 'build'],
       words: 'ship shell fish dish chick duck sock lock moth ring'.split(' '),
     },
     {
@@ -35,6 +42,15 @@ const bank = {
     {
       id: 'teams', label: 'Read vowel teams, such as rain and boat', turns: ['picture', 'build'],
       words: 'rain moon boat tree leaf seal snail train'.split(' '),
+    },
+    {
+      id: 'long-sentences', after: ['sentences', 'teams'], label: 'Read a sentence with harder words, such as The snail is on the train',
+      turns: ['sentence'], added: true,
+      words: 'frog on sled|chick on drum|crab on bike|snail on train|seal on sled|frog has kite|chick has cake|crab has flag|snail has rose|seal has drum|crab has lamp|snail on drum|chick on bike|frog on train'.split('|'),
+    },
+    {
+      id: 'stories', label: 'Read two sentences that go together', turns: ['sentence'], added: true,
+      words: 'pig on bus has hat|cat on bed has map|fox in box has cup|frog on sled has flag|chick on train has cake|dog on log has bone|crab on drum has kite|snail on bike has rose|hen on van has net|seal on rug has fan|bug on bed has bag|dog on bike has hat'.split('|'),
     },
   ],
   math: [
@@ -63,6 +79,23 @@ function spelling(word) {
   }
   return parts;
 }
+// A scene's parts, and its words as they are printed.
+function partsOf(scene) {
+  const [who, ...rest] = scene.split(' '), parts = { who };
+  for (let i = 0; i < rest.length; i += 2) {
+    if (rest[i] === 'has') parts.thing = rest[i + 1];
+    else Object.assign(parts, { where: rest[i], place: rest[i + 1] });
+  }
+  return parts;
+}
+function sentencesOf(scene) {
+  const { who, where, place, thing } = partsOf(scene), lines = [];
+  if (place) lines.push(['The', who, 'is', where, 'the', place + '.']);
+  if (thing) lines.push([...(place ? ['It'] : ['The', who]), 'has', 'a', thing + '.']);
+  return lines;
+}
+const sceneOf = ({ who, where, place, thing }) =>
+  [who, ...(place ? [where, place] : []), ...(thing ? ['has', thing] : [])].join(' ');
 // Pictures a player could fairly mix up. Never offer two from one group on the same turn.
 const alike = [
   'lid pot pan dish'.split(' '),

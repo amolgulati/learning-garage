@@ -35,6 +35,18 @@ function validPlan(plan) {
     return answer === total && (type === 'add' || (type === 'teen' && a === 10));
   }
   if (!step.turns.includes(type) || !step.words.includes(word) || key !== type + ':' + word) return false;
+  if (type === 'sentence') {
+    // Each wrong picture differs from the sentence in exactly one part.
+    const mine = partsOf(word), known = bank.reading.filter(s => s.turns[0] === 'sentence').flatMap(s => s.words).map(partsOf);
+    return Array.isArray(others) && others.length === 2 && others[0] !== others[1] && others.every(other => {
+      if (typeof other !== 'string') return false;
+      const parts = partsOf(other), changed = ['who', 'place', 'thing'].filter(k => parts[k] !== mine[k]);
+      return sceneOf(parts) === other && changed.length === 1
+        && known.some(x => x[changed[0]] && x[changed[0]] === parts[changed[0]])
+        && (!parts.place || known.some(x => x.place === parts.place && x.where === parts.where))
+        && !alike.some(group => group.includes(parts[changed[0]]) && group.includes(mine[changed[0]]));
+    });
+  }
   if (type === 'picture') {
     if (!Array.isArray(others) || ![1, 2].includes(others.length)) return false;
     const pictures = [word, ...others];
@@ -225,6 +237,7 @@ function saveProgress(replacement = null) {
 
 function turnFor(plan) {
   const { type, word, others, blocks: rows, model } = plan;
+  if (type === 'sentence') return readSentence({ word, others, model });
   if (type === 'picture') {
     const tip = plan.skill === 'pairs' ? 'pairSound' : plan.skill === 'silent-e' ? 'quietE' : undefined;
     return readWord({ word, others, model, tip });
@@ -269,7 +282,7 @@ function turnsLeft() {
 }
 
 function startMission() {
-  askedToFling = false;
+  askedToFling = askedToRead = false;
   const mission = progress.mission;
   const fresh = !mission.turns && !mission.pending;
   const known = progress.log.length > 0;
@@ -298,7 +311,7 @@ function beginTurn() {
     if (saved.space) turn.startSpace(saved.space);
     Object.assign(turn.result, saved.result);
     turn.misses = saved.misses;
-    if (plan.type === 'picture') retry = !turn.result.first;
+    if (['picture', 'sentence'].includes(plan.type)) retry = !turn.result.first;
     if (turn.misses >= 2 || (!turn.row && turn.result.guided)) {
       turn.result.guided = true;
       if (turn.subject === 'math') turn.showCount();

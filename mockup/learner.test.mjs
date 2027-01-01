@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = ['bank', 'learner'].map((f) => readFileSync(new URL(`src/${f}.js`, import.meta.url), 'utf8')).join('\n');
-const { bank, spelling, alike, createLearner } = new Function(source + '; return { bank, spelling, alike, createLearner };')();
-const pictures = [...new Set(bank.reading.flatMap((s) => s.words))];
+const { bank, spelling, alike, createLearner, partsOf, sentencesOf } = new Function(source + '; return { bank, spelling, alike, createLearner, partsOf, sentencesOf };')();
+const pictures = [...new Set(bank.reading.flatMap((s) => s.words.flatMap((w) => w.split(' ').filter((_, i) => i % 2 === 0))))];
 const seeded = (n) => () => ((n = (Math.imul(n, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
 const level = (learner, subject) => learner.save()[subject].level;
 
@@ -55,7 +55,7 @@ test('a perfect player reaches the end and keeps getting varied turns', () => {
 
 test('a guesser does not climb', () => {
   const chance = (t) => t.type === 'picture' ? 1 / (t.others.length + 1) : t.type === 'build' ? (1 / 3) ** t.blocks.length
-    : t.type === 'first' ? 1 / 3 : 1 / 8;
+    : ['first', 'sentence'].includes(t.type) ? 1 / 3 : 1 / 8;
   for (let seed = 1; seed <= 20; seed++) {
     const { learner } = play((t, r) => r() < chance(t), { seed: seed * 31 });
     assert.ok(level(learner, 'reading') <= 2 && level(learner, 'math') <= 1, 'seed ' + seed);
@@ -102,6 +102,17 @@ test('every turn is valid', () => {
           const all = [turn.word, ...turn.others];
           assert.equal(new Set(all).size, all.length);
           for (const group of alike) assert.ok(all.filter((w) => group.includes(w)).length < 2, all.join());
+          return;
+        }
+        if (turn.type === 'sentence') {
+          const mine = partsOf(turn.word), changed = turn.others.map((other) => {
+            const theirs = partsOf(other), parts = ['who', 'place', 'thing'].filter((k) => mine[k] !== theirs[k]);
+            assert.equal(parts.length, 1, turn.word + ' / ' + other);
+            for (const group of alike) assert.ok(!(group.includes(mine[parts[0]]) && group.includes(theirs[parts[0]])), other);
+            return parts[0];
+          });
+          assert.equal(new Set(changed).size, 2, 'two different words matter');
+          if (mine.place && mine.thing) assert.ok(changed.includes('thing'), 'both sentences matter');
           return;
         }
         const parts = spelling(turn.word);
@@ -227,7 +238,7 @@ test('a skipped reading step needs two built words of its own', () => {
     for (let i = 0; i < 5; i++) learner.report(learner.next('reading'), right);
     saved = learner.save();
     for (const row of learner.summary().reading) {
-      if (row.state !== 'learned' || row.id === 'first') continue;
+      if (row.state !== 'learned' || !bank.reading.find((s) => s.id === row.id).turns.includes('build')) continue;
       const built = saved.reading.skills[row.id].tries.filter((x) => x.ok && x.key.startsWith('build'));
       assert.ok(built.length >= 2, row.id);
     }
@@ -335,5 +346,34 @@ test('a year of progress stays small', () => {
   const { saved } = play((t, r) => r() < 0.85, { days: 365, perDay: 12 });
   const size = JSON.stringify(saved).length;
   console.log('bytes after a year', size);
-  assert.ok(size < 30000);
+  assert.ok(size < 40000);
+});
+
+test('scenes become plain sentences', () => {
+  const text = (scene) => sentencesOf(scene).map((line) => line.join(' ')).join(' ');
+  assert.equal(text('cat on bed'), 'The cat is on the bed.');
+  assert.equal(text('pig has fan'), 'The pig has a fan.');
+  assert.equal(text('fox in box has cup'), 'The fox is in the box. It has a cup.');
+});
+
+test('a save from before the sentence steps keeps its progress and reads sentences next', () => {
+  const learner = on('reading', 'silent-e');
+  const old = learner.save(), added = bank.reading.filter((s) => s.added).map((s) => s.id);
+  for (const id of added) delete old.reading.skills[id];
+  old.reading.level = 6; // silent-e, before a step was added below it
+  assert.ok(createLearner.valid(old), 'an older backup can still be restored');
+  const broken = structuredClone(old);
+  delete broken.reading.skills.pairs;
+  assert.ok(!createLearner.valid(broken));
+  const later = on('reading', null, old, 11);
+  assert.equal(later.next('reading').skill, 'sentences');
+  assert.ok(later.summary().reading.filter((s) => s.state === 'skipped').some((s) => s.id === 'blends'));
+  for (let i = 0; i < 12 && level(later, 'reading') === 4; i++) later.report(later.next('reading'), right);
+  assert.equal(later.summary().reading.find((s) => s.current).id, 'silent-e');
+});
+
+test('hard sentences never hold up new letter patterns', () => {
+  const { learner } = play((t) => t.type !== 'sentence', { days: 40 });
+  const row = learner.summary().reading.find((s) => s.id === 'teams');
+  assert.ok(['learned', 'learning'].includes(row.state), row.state);
 });

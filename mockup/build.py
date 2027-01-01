@@ -26,17 +26,20 @@ lengths = json.loads((root / "audio/lengths.json").read_text())
 marks = json.loads((root / "audio/marks.json").read_text())
 recorded = {p.stem for p in root.glob("audio/*.mp3")}
 teaching = read("bank.js").split("  math: [")[0]
-words = {w for part in re.findall(r"words: '([^']+)'", teaching) for w in part.split()}
-needed = {f"{kind}_{w}" for w in words for kind in "ws"}
-wrong = set(lengths) ^ recorded | needed - recorded | words - set(marks)
+words = {w for part in re.findall(r"words: '([^']+)'\.split\(' '\)", teaching) for w in part.split()}
+scenes = {s for part in re.findall(r"words: '([^']+)'\.split\('\|'\)", teaching) for s in part.split("|")}
+sentences = {"r_" + s.replace(" ", "-") for s in scenes}
+needed = {f"{kind}_{w}" for w in words for kind in "ws"} | sentences
+needed |= {f"w_{w}" for w in "the is on in a has it".split()}
+wrong = set(lengths) ^ recorded | needed - recorded | (words | sentences) - set(marks)
 if wrong:
     raise SystemExit(f"Speech files don't match: {sorted(wrong)}")
-missing = {w for w in words if not (root / "art" / f"{w}.webp").exists()}
+missing = {w for w in words | {p for s in scenes for p in s.split()[::2]} if not (root / "art" / f"{w}.webp").exists()}
 if missing:
     raise SystemExit(f"Words without a picture: {sorted(missing)}")
 
 code = "\n".join(read(name + ".js") for name in (
-    "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "count", "garage", "race",
+    "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "sentence", "count", "garage", "race",
     "showdown", "mission", "report", "smash", "game"
 ))
 html = (

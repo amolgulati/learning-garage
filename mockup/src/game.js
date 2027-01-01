@@ -56,7 +56,7 @@ const buttons = { start: 'Play', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
   // An automatic hint offer belongs to the same wait for an answer.
   if (next !== 'offer' && clip !== 'bulb') countTime();
-  if (['hint', 'help', 'miss', 'stretch', 'recount', 'guide', 'block'].includes(next)) rememberTurn();
+  if (['hint', 'help', 'miss', 'stretch', 'recount', 'guide', 'block', 'word'].includes(next)) rememberTurn();
   cancelPointer();
   pending.length = 0;
   state = next;

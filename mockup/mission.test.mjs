@@ -8,7 +8,7 @@ const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 const lengths = JSON.parse(read('audio/lengths.json'));
 const marks = JSON.parse(read('audio/marks.json'));
 const images = Object.fromEntries(readdirSync(new URL('art/', import.meta.url)).map(file => [file.split('.')[0], true]));
-const files = ['bank', 'learner', 'lesson', 'buildWord', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
+const files = ['bank', 'learner', 'lesson', 'buildWord', 'sentence', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
 const source = files.map(file => read('src/' + file + '.js')).join('\n');
 const game = read('src/game.js');
 const load = new Function('globalThis', 'document', 'window', 'localStorage', 'lengths', 'marks', 'images', 'Math', `

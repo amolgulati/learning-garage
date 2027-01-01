@@ -21,8 +21,10 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   const whole = (low, high) => low + Math.min(high - low, Math.floor(random() * (high - low + 1)));
   const shuffled = (list) => list.map((x) => [random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
   const drawn = new Set(pictures);
-  const wordsIn = (step) => step.words.filter((w) => drawn.has(w));
-  const allWords = [...new Set(bank.reading.flatMap(wordsIn))];
+  const isScenes = (step) => step.turns[0] === 'sentence';
+  const wordsIn = (step) => step.words.filter((w) => (isScenes(step) ? w.split(' ').filter((_, i) => i % 2 === 0) : [w])
+    .every((name) => drawn.has(name)));
+  const allWords = [...new Set(bank.reading.filter((step) => !isScenes(step)).flatMap(wordsIn))];
 
   function newSkill() {
     return {
@@ -100,8 +102,11 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
   const skillOf = (subject, index) => state[subject].skills[bank[subject][index].id];
   const successes = (skill) => skill.tries.filter((x) => x.ok).length;
   // The steps this one builds on. In reading, each step builds on the one before.
-  const needs = (subject, index) => subject === 'reading' ? (index ? [index - 1] : [])
-    : (bank.math[index].after || []).map((id) => bank.math.findIndex((s) => s.id === id));
+  const needs = (subject, index) => {
+    const { after } = bank[subject][index];
+    if (subject === 'reading' && !after) return index ? [index - 1] : [];
+    return (after || []).map((id) => bank[subject].findIndex((s) => s.id === id));
+  };
   // The first step that is open and not resting. With none, stay on the latest learned step and review.
   function place(subject) {
     const steps = bank[subject].map((_, i) => i), passed = (i) => skillOf(subject, i).passed;
@@ -147,6 +152,22 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     return picked;
   }
 
+  // Change one part of a scene each time, so every word has to be read.
+  function otherScenes(index, scene) {
+    const mine = partsOf(scene), clash = (a, b) => a === b || alike.some((group) => group.includes(a) && group.includes(b));
+    const known = bank.reading.slice(0, index + 1).filter(isScenes).flatMap(wordsIn).map(partsOf);
+    const changes = { who: [], place: [], thing: [] };
+    for (const part of Object.keys(changes)) {
+      if (!mine[part]) continue;
+      const swaps = known.filter((x) => x[part] && !clash(x[part], mine[part]))
+        .map((x) => sceneOf({ ...mine, [part]: x[part], ...(part === 'place' && { where: x.where }) }));
+      changes[part] = shuffled([...new Set(swaps)]);
+    }
+    // With two sentences, one picture tests each of them.
+    const order = mine.place && mine.thing ? ['thing', ...shuffled(['who', 'place'])] : shuffled(Object.keys(changes));
+    return shuffled(order.filter((part) => changes[part].length).slice(0, 2)).map((part) => changes[part][0]);
+  }
+
   function blockRow(word, parts, i, careful) {
     const right = parts[i];
     const silent = right === 'e' && i === parts.length - 1 && i > 2;
@@ -171,6 +192,10 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       const word = oldest(me, words.map((w) => 'first:' + w)).slice(6);
       const first = spelling(word)[0];
       return { ...base, type: 'first', word, blocks: [blockRow(word, [first, ''], 0, good < 4)], key: 'first:' + word };
+    }
+    if (isScenes(step)) {
+      const word = oldest(me, words.map((w) => 'sentence:' + w)).slice(9);
+      return { ...base, type: 'sentence', word, others: otherScenes(index, word), key: 'sentence:' + word };
     }
     // Build a word after reading it, about half the time. When finding a level, building is hard to guess.
     const read = words.filter((w) => me.seen['picture:' + w] && me.last !== 'picture:' + w);
@@ -268,7 +293,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     me.started = true;
     me.seen[turn.key] = ++state.count;
     me.last = turn.key;
-    trim(me.seen, 120);
+    trim(me.seen, 160);
     if (skill.last !== day) { skill.days++; skill.last = day; }
     me.sinceReview = turn.review ? 0 : me.sinceReview + 1;
     // The same thing twice in a day is practice, not new evidence, even on another step or after a model.
@@ -338,7 +363,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     me.turns++;
     if (turned) me.turned++;
     const next = index + way;
-    if (next >= 0 && next <= top && me.turns < 10 && me.turned < 3) {
+    if (next >= 0 && next <= top && me.turns < 12 && me.turned < 3) {
       me.level = next;
       return;
     }
@@ -441,6 +466,12 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
       const [a, b] = item.split(',').map(Number);
       return bank.math.some((s) => s.kind === kind && fits(s, a, b));
     };
+    // A backup from before a step was added is still whole.
+    if (plain(old?.reading?.skills)) {
+      const skills = { ...old.reading.skills };
+      for (const step of bank.reading) if (step.added && !(step.id in skills)) skills[step.id] = newSkill();
+      old = { ...old, reading: { ...old.reading, skills } };
+    }
     if (old?.version !== 1 || !same(newState(), old) || !whole(old.day)) return false;
     return subjects.every((subject) => {
       const me = old[subject], days = (x) => whole(x, old.day);

@@ -7,7 +7,7 @@
 | Check on a physical iPad | Touch, sound after an interruption and Home Screen storage are only simulated so far. |
 | Tune the level and length from real play | The rules are tested with simulated players. Real ones will differ. |
 | Listen to every recorded word | Speech recognition checked them. A person should too. |
-| Short sentences and stories | Reading stops at single words today. |
+| Longer stories | Reading goes up to two sentences that belong together. |
 | More prizes and places | The collection is complete after eight missions. |
 | Printable reports | The grown-up page covers the last seven days. |
 

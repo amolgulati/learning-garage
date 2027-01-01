@@ -280,8 +280,10 @@ function gate(id, t) {
     pic = choices[id],
     correct = pic === turn.word;
   const guided = state === 'guide',
-    won = state === 'open' && correct;
-  const lift = won ? smooth((t - 0.19) / 1.23) : 0;
+    won = ['open', 'readBack'].includes(state) && correct;
+  // A sentence keeps its picture, so it can be read again beside it.
+  const scene = pic.includes(' ');
+  const lift = won && !scene ? smooth((t - 0.19) / 1.23) : 0;
   const lit = (guided && correct) || won || aim === id || (state === 'throwing' && shot.id === id);
   c.save();
   c.translate(x, y + (pressed === id ? 4 : 0));
@@ -311,8 +313,11 @@ function gate(id, t) {
   c.translate(0, -lift * 255);
   rect(-154, -104, 308, 243, gradient(-104, 242, '#beeefa', '#ffffff', '#e3f5ff'));
   for (let j = -76; j < 136; j += 41) rect(-154, j, 308, 2, '#548dba17');
-  shadow(0, 106, 93, 10, 0.21);
-  sprite(pic, 0, 9, 205, pic === 'sock' ? 0.23 : 0);
+  if (scene) drawMoment(pic);
+  else {
+    shadow(0, 106, 93, 10, 0.21);
+    sprite(pic, 0, 9, 205, pic === 'sock' ? 0.23 : 0);
+  }
   c.restore();
   for (let d of [-1, 1]) {
     rect(179 * d - 7, -75, 14, 171, navy, 7);
@@ -365,6 +370,9 @@ const strokes = {
   x: 'M-18 -20L18 24M18 -20L-18 24',
   y: 'M-20 -20L1 22M20 -20L-6 44',
   z: 'M-18 -20H18L-18 24H19',
+  T: 'M-22 -44H22M0 -44V24',
+  I: 'M-13 -44H13M0 -44V24M-13 24H13',
+  '.': 'M0 23V23.1',
 };
 function carrier(letter, x, y, size, hot) {
   const road = y + size * 0.362;

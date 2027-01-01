@@ -27,6 +27,7 @@ The helper binds only to this device and only returns four fixed setup resources
 - **Hear the first sound.** The robot says a word. Hit the letter it starts with.
 - **Read a word.** Letter trucks show a word. Fling the tire at the picture that matches. The robot doesn't say the word first. Later turns have three pictures.
 - **Build a word.** Hear a word and hit its sounds in order. *Ship* has three sounds, so **sh** is one block.
+- **Read a sentence.** Read *The cat is on the bed.* and hit the picture that shows it. The other pictures are nearly the same, with one thing changed. Tap a word to hear it. The bulb reads the whole sentence and lights each word. Later turns have two sentences, and *it* in the second one means the animal in the first.
 - **Count, add and take away.** Look at the groups, drive to the number and press **Stomp**. Driving past a number never answers. Once a step goes well, the objects hide behind a door and only the numbers show. They come back after a hint or a miss.
 - **Make ten and teen numbers.** Ten-frames show the empty spaces, or a full ten and some more.
 
