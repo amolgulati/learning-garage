@@ -177,12 +177,21 @@ def test_game(page, url, installed=False):
         # Use real pointer capture. Inject interruptions Playwright can't generate with mouse.up().
         before = page.evaluate("[state, spoken.length, retry, mistakes, position]")
         x, y = sprite_center(sprite)
-        for case in ["short", "pointercancel", "second", "blur", "resize"]:
+        cases = ["short", "pointercancel", "second", "blur", "resize"]
+        if sprite == "wheel":
+            cases.extend(["left", "right"])
+        for case in cases:
             page.mouse.move(x, y)
             page.mouse.down()
             assert page.evaluate("!!pointer?.drag")
             if case == "short":
                 page.mouse.move(x+3, y-4)
+            elif case in ("left", "right"):
+                dx = -150 if case == "left" else 150
+                for drift in (15, 30):
+                    page.mouse.move(x + dx, y + drift)
+                    assert page.evaluate("aim") == case, (dx, drift)
+                page.mouse.move(x, y)  # Release at the sling without throwing.
             else:
                 page.mouse.move(x+160, y-85)
                 settle()

@@ -59,8 +59,9 @@ const reading = {
       move(dx, dy) {
         const distance = Math.hypot(dx, dy);
         const scale = Math.min(1, 55 / (distance || 1));
-        // The two gates are symmetric. Reverse the horizontal aim on a pullback.
-        const id = (dy > 12 ? -dx : dx) < 0 ? 'left' : 'right';
+        // A sideways push can drift down a little without reversing its aim.
+        const pullback = dy > Math.abs(dx) / 3;
+        const id = (pullback ? -dx : dx) < 0 ? 'left' : 'right';
         aim = distance >= 35 && !controls[id].disabled ? id : null;
         pull = { dx: dx * scale, dy: dy * scale };
       },
