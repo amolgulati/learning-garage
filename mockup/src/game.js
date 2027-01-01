@@ -2,7 +2,10 @@ const main = document.querySelector('main');
 const controls = Object.fromEntries([...document.querySelectorAll('button')].map((b) => [b.id, b]));
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const bounds = {};
-const turns = { reading: [sun, run], math: [counting] };
+const turns = {
+  reading: [sun, run, buildWord(sun, ['nsr', 'rus', 'sun']), buildWord(run, ['nrs', 'usr', 'sun'])],
+  math: [counting],
+};
 const positions = { reading: 0, math: 0 };
 let turn, pointer;
 const fingers = new Set();
