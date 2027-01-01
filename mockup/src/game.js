@@ -173,6 +173,7 @@ function activate(id) {
   else if (id === 'grownups') return;
   else if (id === 'skip') submit(nextScene);
   else if (id === 'home') submit(() => {
+    if (turn?.home) return turn.home();
     if (voice) voice.stop();
     goHome();
   });
@@ -223,7 +224,8 @@ window.addEventListener('pointerdown', (event) => {
   const id = event.target.id;
   if (controls[id] && !controls[id].disabled) pressed = id;
   if (pressed === 'grownups') holdGrownups();
-  const drag = (event.target === canvas || id === 'ride') && playing() ? turn.drag?.(x, y) : null;
+  const drag = (event.target === canvas || id === 'ride' || blobs.includes(id)) && playing()
+    ? turn.drag?.(x, y) : null;
   if (drag) pressed = ''; // The drag handles a tap too. Ignore the following click.
   if (drag && event.isTrusted) canvas.setPointerCapture(event.pointerId);
   pointer = { id: event.pointerId, x, y, drag };

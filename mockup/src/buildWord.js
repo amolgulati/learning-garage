@@ -18,10 +18,17 @@ function shuffledBlocks(letters) {
 // `firstOnly` asks for just the first sound of a spoken word. Nothing is blended.
 function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
   const slow = 's_' + word, spoken = 'w_' + word, times = marks[word];
-  const sounds = firstOnly ? spelling(word).slice(0, 1) : spelling(word);
+  const parts = spelling(word), sounds = firstOnly ? parts.slice(0, 1) : parts;
+  if (times !== undefined && (!Array.isArray(times) || times.length !== parts.length || times[0] !== 0
+    || parts.some((_, i) => !Number.isFinite(times[i]) || (i > 0 && times[i] <= times[i - 1])))) {
+    throw Error('Check the sound times for ' + word);
+  }
   const unknown = [...sets.flat().join('')].filter((letter) => !strokes[letter]);
-  if (unknown.length || sets.length !== sounds.length || (times && times.length !== spelling(word).length)
-    || sounds.some((sound, i) => sets[i].filter((block) => block === sound).length !== 1)) {
+  if (unknown.length || sets.length !== sounds.length || sounds.some((sound, i) => {
+    const row = sets[i];
+    return !Array.isArray(row) || row.length !== 3 || new Set(row).size !== 3
+      || !row.includes(sound) || [...row].some(block => typeof block !== 'string' || !block);
+  })) {
     throw Error('Check the blocks for ' + word + (unknown.length ? '. Undrawn letters: ' + unknown : ''));
   }
   return {

@@ -84,6 +84,12 @@ def open_offline(page, args, address=ADDRESS, reload=False):
     page.evaluate("""() => {
         window.spoken = [];
         window.prizeText = {};
+        window.exits = [];
+        const done = dayDone;
+        dayDone = () => {
+            exits.push({clip: entryClip, elapsed: clock() - start, duration});
+            done();
+        };
         const play = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function(...args) {
             const id = Object.keys(clips).find(key => clips[key] === this.buffer);
@@ -134,7 +140,7 @@ def choose(page, args, label):
 
 def stop_clock(page, state, kept):
     wait(page, state)
-    snapshot = f"[turn.subject, turn.word, positions, entryClip, {kept}]"
+    snapshot = f"[turn?.subject, turn?.word, progress.mission, entryClip, {kept}]"
     before = page.evaluate(snapshot)
     page.evaluate("""() => {
         const at = audio.currentTime;
@@ -176,6 +182,20 @@ def only_wakes(page, selector, snapshot, key=None):
         assert page.evaluate(snapshot) == before, "Wake gesture changed progress"
 
 
+def tab_key(args):
+    # Safari on a Mac reaches buttons with Option and Tab, unless its settings say otherwise.
+    return "Alt+Tab" if args.engine == "webkit" else "Tab"
+
+
+def spaced(page):
+    assert page.locator("button:visible").evaluate_all("""buttons => {
+        const boxes = buttons.map(b => b.getBoundingClientRect());
+        return boxes.every((a, i) => a.left >= 0 && a.top >= 0 && a.right <= innerWidth
+            && a.bottom <= innerHeight && boxes.slice(i + 1).every(b =>
+                a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+    }""")
+
+
 def garage(page, args, won):
     def focused():
         return page.evaluate("document.activeElement.getAttribute('aria-label')")
@@ -189,22 +209,11 @@ def garage(page, args, won):
         assert page.locator("button[aria-pressed=true]:visible").evaluate_all(
             "buttons => buttons.map(b => b.getAttribute('aria-label'))") == [racer, ride]
 
-    def spaced():
-        assert page.locator("button:visible").evaluate_all("""buttons => {
-            const boxes = buttons.map(b => b.getBoundingClientRect());
-            return boxes.every((a, i) => a.left >= 0 && a.top >= 0 && a.right <= innerWidth
-                && a.bottom <= innerHeight && boxes.slice(i + 1).every(b =>
-                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
-        }""")
-
     wait(page, "start")
-    spaced()
+    spaced(page)
     if won == 0:
         shot(page, args, "GarageTitle")
         assert page.evaluate("!audio")
-    if won == 2:
-        for key in (None, "Enter", "Space"):
-            only_wakes(page, "#garage", "[state, spoken.length, chosen]", key)
     before = page.evaluate("chosen")
     assert before["won"] == won
     count = page.evaluate("spoken.length")
@@ -212,7 +221,7 @@ def garage(page, args, won):
     wait(page, "garage")
     assert page.evaluate("start => spoken.slice(start)", count) == ["pick"]
     assert page.evaluate("voice.buffer === clips.pick")
-    spaced()
+    spaced(page)
     shot(page, args, f"Garage{won}")
     names = ["Captain", "Big Blue"] + [name for _, name in PRIZES]
     labels = [name if i < won + 2 else ("Locked ride" if i % 2 else "Locked racer")
@@ -232,7 +241,7 @@ def garage(page, args, won):
         last = won // 2
         marked(names[won], names[won + 1])
         cards.nth(last).focus()
-        page.keyboard.press("Tab")
+        page.keyboard.press(tab_key(args))
         assert focused() == "Big Blue"
         for i in (last + 1, last + 6):
             locked = cards.nth(i)
@@ -284,31 +293,80 @@ def garage(page, args, won):
     wait(page, "start")
 
 
-def first_ready(page, args):
-    choose(page, args, "Read")
-    wait(page, "ask")
-    sun = page.get_by_role("button", name="sun", exact=True)
-    if args.input == "keys":
-        page.keyboard.press("ArrowLeft" if sun.get_attribute("id") == "left" else "ArrowRight")
-        settle(page)
-        page.keyboard.press("Space")
-    elif args.input == "drag":
-        x, y = page.evaluate("""() => {
-            const box = canvas.getBoundingClientRect(), [x,y] = bounds.tire;
-            return [box.x + x * box.width / W, box.y + y * box.height / H];
-        }""")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(*center(sun), steps=5)
-        page.mouse.up()
-    else:
-        choose(page, args, "sun")
-    wait(page, "ready")
+def spot(page, name):
+    return page.evaluate("""name => {
+        const box = canvas.getBoundingClientRect(), [x, y] = bounds[name];
+        return [box.x + x * box.width / W, box.y + y * box.height / H];
+    }""", name)
+
+
+def drag_to(page, start, end, steps=5):
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=steps)
+    page.mouse.up()
+    settle(page)
+
+
+def play(page, args):
+    # Give this test profile one more mission when today's allowance is used up.
+    wait(page, "start")
+    if page.evaluate("dayFinished()"):
+        page.evaluate("() => { progress.mission.allowed++; enter('start'); }")
+    page.evaluate("() => { window.prizeText = {}; exits.length = spoken.length = 0; }")
+    choose(page, args, "Play")
+    wait(page, "scene")
+    assert page.evaluate("entryClip") in ("hello", "welcomeBack")
     assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
 
 
+def solve_turn(page, args):
+    # Either subject can open the day. Follow the actual plan, including multi-row words.
+    while True:
+        page.wait_for_function("""() => state === 'ready' ||
+            (['ask', 'block', 'question', 'offer'].includes(state) && !controls.speaker.hidden)""",
+            timeout=35000)
+        if page.evaluate("state === 'ready'"):
+            return
+        if page.evaluate("currentPlan.subject === 'reading'"):
+            target = page.evaluate("""() => turn.targets.find(id => turn.row
+                ? turn.row[id] === spelling(turn.word)[turn.space] : choices[id] === turn.word)""")
+            if args.input == "drag":
+                drag_to(page, spot(page, "tire"), spot(page, target))
+            elif args.input == "keys":
+                page.keyboard.press({"left": "ArrowLeft", "right": "ArrowRight", "middle": "ArrowUp"}[target])
+                settle(page)
+                assert page.evaluate("aim") == target
+                page.keyboard.press("Space")
+            else:
+                press(page, args, *spot(page, target))
+        else:
+            answer, first, here = page.evaluate("[currentPlan.answer, turn.from, position]")
+            target = f"stop{answer - first + 1}"
+            if args.input == "keys":
+                for _ in range(answer - here):
+                    page.keyboard.press("ArrowRight")
+                    settle(page)
+            elif args.input == "drag":
+                x, y = spot(page, "driver")
+                drag_to(page, (x, y), (spot(page, target)[0], y))
+            else:
+                press(page, args, *spot(page, target))
+                settle(page)
+            assert page.evaluate("position") == answer
+            if args.input == "keys":
+                page.keyboard.press("Space")
+            else:
+                choose(page, args, "Stomp")
+        settle(page)
+        page.wait_for_function("() => controls.speaker.hidden")
+
+
 def short_launch(page, args):
-    first_ready(page, args)
+    play(page, args)
+    solve_turn(page, args)
+    assert page.evaluate("spoken.slice(0, 2)") == ["hello", "gooStart"]
+    subject = page.evaluate("turn.subject")
     page.evaluate("() => { missionLast = false; spoken.length = 0; }")
     choose(page, args, "Launch")
     wait(page, "race")
@@ -318,13 +376,10 @@ def short_launch(page, args):
     shot(page, args, "Jump")
     page.wait_for_function("() => clock() - start >= 1.6")
     shot(page, args, "Landing")
-    wait(page, "end")
-    assert page.evaluate("!crashed && landed && !talking && !spoken.length && !chosen.won")
-    assert sorted(page.locator("button:visible").evaluate_all(
-        "els => els.map(el => el.getAttribute('aria-label'))")) == ["Home", "Next"]
-    shot(page, args, "Finish")
-    choose(page, args, "Home")
-    wait(page, "start")
+    page.wait_for_function("() => state !== 'race' && !!currentPlan")
+    assert page.evaluate("!crashed && landed && !talking && !spoken.includes('goo') && !chosen.won")
+    assert page.evaluate("currentPlan.subject") != subject
+    assert page.evaluate("controls.mainAction.hidden && controls.home.hidden")
 
 
 def pumps(page, args, recover):
@@ -402,6 +457,7 @@ def unlock(page, args, won, recover=False):
     wait(page, "reveal")
     if recover:
         stop_clock(page, "reveal", f"[chosen, {SAVED}]")
+    page.wait_for_function("name => prizeText.reveal === name", arg=name)
     assert page.evaluate("entryClip") == item
     assert page.evaluate("prizeText.reveal") == page.locator("#status").text_content() == name
     assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(won)
@@ -411,7 +467,9 @@ def unlock(page, args, won, recover=False):
 
 
 def mission(page, args, recover=False):
-    first_ready(page, args)
+    if recover:
+        play(page, args)
+    solve_turn(page, args)
     page.evaluate("() => { missionLast = true; spoken.length = 0; }")
     choose(page, args, "Launch")
     pumps(page, args, recover)
@@ -424,38 +482,158 @@ def mission(page, args, recover=False):
     page.wait_for_function("() => talking")
     assert page.evaluate("!ordinary && crashed && landed && voice.buffer === clips.goo")
     assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
+    assert page.evaluate("raceEnd >= landing + 0.32 + clips.goo.duration")
     assert page.evaluate("spoken.slice(-2)") == ["pull", "goo"]
     unlock(page, args, 2 if recover else 1, recover)
-    if recover:
-        choose(page, args, "Home")
-        wait(page, "start")
-        assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(2)
+    free_smash(page, args, recover)
+
+
+def after_prize(page):
+    page.wait_for_function("() => state === 'smash'", timeout=20000)
+    assert page.evaluate("spoken.slice(-3)") == ["gooBye", "saved", "smash"]
+    assert page.evaluate("voice.buffer === clips.smash && !exits.length && dayFinished()")
+    assert page.locator("button[id^=blob]:visible").count() == 8
+    assert page.locator("#home").is_visible()
+    assert page.locator("button:visible").count() == 9
+    spaced(page)
+
+
+def back_to_title(page):
+    wait(page, "scene")
+    assert page.evaluate("entryClip === 'allDone' && voice.buffer === clips.allDone")
+    wait(page, "start")
+    assert page.evaluate("exits.length === 1 && spoken.filter(s => s === 'allDone').length === 1")
+    assert page.evaluate("dayFinished() && !turn")
+    assert page.locator("#mainAction").get_attribute("aria-label") == "Garage"
+
+
+def interrupted_sweep(page, args):
+    # The second finger lands on a different, unpopped blob.
+    for cause in ("second", "resize", "blur", "lostpointercapture", "pointercancel"):
+        page.mouse.move(*spot(page, "blob3"))
+        page.mouse.down()
+        assert page.evaluate("!!pointer?.drag")
+        if cause == "second":
+            x, y = spot(page, "blob4")
+            page.locator("#blob4").dispatch_event("pointerdown", dict(
+                pointerId=801, pointerType="touch", isPrimary=False, clientX=x, clientY=y))
+            page.evaluate("window.dispatchEvent(new PointerEvent('pointerup', {pointerId: 801}))")
+        elif cause == "resize":
+            page.set_viewport_size({"width": args.width - 20, "height": args.height})
+            page.wait_for_function("() => !pointer")
+        elif cause == "blur":
+            page.evaluate("window.dispatchEvent(new Event('blur'))")
+        else:
+            page.evaluate("""cause => canvas.dispatchEvent(new PointerEvent(cause,
+                {pointerId: pointer.id, bubbles: true}))""", cause)
+        page.mouse.move(*spot(page, "blob4"))
+        page.mouse.up()
+        settle(page)
+        assert page.evaluate("!pointer && turn.popped.size === 2 && controls.blob1.hidden && controls.blob2.hidden"), cause
+        if cause == "resize":
+            page.set_viewport_size({"width": args.width, "height": args.height})
+            page.wait_for_function("() => Math.abs(H - W * innerHeight / innerWidth) < 1")
+
+
+def free_smash(page, args, recover):
+    after_prize(page)
+    shot(page, args, "ReducedSlime" if recover else "Slime")
+    if args.input == "keys":
+        page.locator("#home").focus()
+        page.keyboard.press(tab_key(args))
+        assert page.evaluate("document.activeElement === controls.blob1")
+        page.keyboard.press("Enter")
+        settle(page)
+        page.locator("#home").focus()
+        page.keyboard.down("Space")
+        page.keyboard.down("Space")
+        page.keyboard.up("Space")
+        settle(page)
+    elif args.input == "drag":
+        page.mouse.move(*spot(page, "blob1"))
+        page.mouse.down()
+        page.mouse.move(*spot(page, "blob2"), steps=5)
+        settle(page)
+        assert page.evaluate("!!pointer?.drag && turn.popped.size === 2")
+        if recover:
+            page.evaluate("""() => canvas.dispatchEvent(new PointerEvent('pointercancel',
+                {pointerId: pointer.id, bubbles: true}))""")
+            page.mouse.move(*spot(page, "blob3"))
+        page.mouse.up()
+        settle(page)
     else:
-        wait(page, "arriving")
-        assert page.evaluate("turn.subject === 'math' && voice.buffer === clips.join")
-        assert page.evaluate("spoken.slice(-3)") == ["whoJoins", "rex", "join"]
+        for n in (1, 1, 2):
+            press(page, args, *spot(page, f"blob{n}"))
+        settle(page)
+    assert page.evaluate("turn.popped.size === 2 && controls.blob1.hidden && controls.blob2.hidden")
+    if recover:
+        interrupted_sweep(page, args)
+        stop_clock(page, "smash", "[...turn.popped]")
+        for key in (None, "Enter", "Space"):
+            only_wakes(page, "#blob3", "[state, ...turn.popped]", key)
+    if args.input == "drag":
+        drag_to(page, spot(page, "blob3"), spot(page, "blob4"))
+        # One long move in reverse, with no intermediate pointer events.
+        drag_to(page, spot(page, "blob8"), spot(page, "blob5"), steps=1)
+    else:
+        for n in range(3, 9):
+            if args.input == "keys":
+                page.keyboard.press("Space")
+            else:
+                choose(page, args, f"Pop slime {n}")
+        settle(page)
+    page.wait_for_function("() => entryClip === 'clean'")
+    assert page.evaluate("turn.popped.size === 8 && voice.buffer === clips.clean && !exits.length")
+    assert page.locator("#home").is_visible() and page.locator("button:visible").count() == 1
+    assert page.evaluate("spoken.filter(s => s === 'clean').length") == 1
+    if recover:
+        assert page.evaluate("quiet && !turn.bursts.size")
+        stop_clock(page, "smash", "[...turn.popped]")
+        choose(page, args, "Home")
+    else:
+        page.wait_for_function("() => clock() - start >= 0.6")
+        shot(page, args, "Clean")
+    back_to_title(page)
+    assert page.evaluate("exits[0].clip") == "clean"
+    if not recover:
+        assert page.evaluate("exits[0].elapsed >= exits[0].duration")
 
 
 def remaining_prizes(page, args):
     # The first two prizes came from real launches. Drive just the later finishes.
     for won in range(3, 9):
-        if page.evaluate("state === 'start'"):
-            choose(page, args, "Count")
-            wait(page, "arriving")
+        play(page, args)
         page.evaluate("missionDone()")
         unlock(page, args, won)
         if won == 3:
             open_offline(page, args, reload=True)  # Reload in the middle of the name.
             assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(won)
+        elif won == 8:
+            after_prize(page)
+            # The last pop and two house presses are waiting on the same audio tick.
+            page.evaluate("""() => {
+                for (const id of blobs) controls[id].click();
+                controls.home.click();
+                controls.home.click();
+            }""")
+            back_to_title(page)
+            assert page.evaluate("spoken.slice(-2)") == ["clean", "allDone"]
         else:
-            page.wait_for_function("() => state !== 'reveal'")
+            choose(page, args, "Home")
+            wait(page, "start")
+        assert page.evaluate("dayFinished()")
+    play(page, args)
     assert page.evaluate("""() => {
         const done = missionFinished;
         let calls = 0;
         missionFinished = () => { calls++; done(); };
         missionDone();
-        return calls === 1 && !['mystery', 'reveal'].includes(state);
+        return calls === 1 && state === 'scene' && entryClip === 'gooBye';
     }""")
+    after_prize(page)
+    choose(page, args, "Home")
+    back_to_title(page)
+    assert page.evaluate("exits[0].clip === 'smash' && !spoken.includes('clean')")
     assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(8)
     assert page.evaluate("chooseItem('hero') && !chooseItem('hero') && !chooseItem('unknown')")
     changed = {**collection_after(8), "racer": "hero"}
@@ -492,8 +670,7 @@ def blocked_storage(context, args):
         })()""".replace("FAULT", fault))
         open_offline(page, args)
         for won in (1, 2):
-            choose(page, args, "Count")
-            wait(page, "arriving")
+            play(page, args)
             page.evaluate("missionDone()")
             wait(page, "mystery")
             assert page.evaluate("chosen") == collection_after(won)
@@ -534,10 +711,10 @@ def run(engine, args, folder):
         garage(page, args, 0)
         short_launch(page, args)
         mission(page, args)
-        print("PASS. Short launch and showdown through next turn.", flush=True)
+        print("PASS. Short launch, next turn, showdown, unlock, smash and return to title.", flush=True)
         page.emulate_media(reduced_motion="reduce")
         open_offline(page, args, reload=True)
-        assert page.evaluate("quiet && chosen.won === 1")
+        assert page.evaluate("quiet && chosen.won === 1 && dayFinished()")
         mission(page, args, recover=True)
         garage(page, args, 2)
         remaining_prizes(page, args)
@@ -546,6 +723,12 @@ def run(engine, args, folder):
         print("PASS. Garage choices, locked cards, keyboard navigation and sound recovery.", flush=True)
         damaged_storage(page)
         blocked_storage(context, args)
+        # The title needs no clock, so one tap after the sound stopped both wakes it and opens the garage.
+        page.evaluate("() => audio.suspend()")
+        page.wait_for_function("() => audio.state === 'suspended'")
+        choose(page, args, "Garage")
+        wait(page, "garage")
+        page.wait_for_function("() => audio.state === 'running' && !onResume")
     finally:
         context.close()
     assert not errors, errors
