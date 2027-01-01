@@ -34,13 +34,8 @@ const skies = [
 function todaysSky() {
   return skies[progress ? progress.log.filter((x) => x.day < progress.mission.day).length % skies.length : 0];
 }
-function stadium() {
+function paintStadium() {
   const look = todaysSky();
-  const live = c;
-  arena.width = canvas.width;
-  arena.height = canvas.height;
-  c = arena.getContext('2d');
-  c.scale(scale, scale);
   const random = seed(79),
     ground = H * 0.639;
   rect(0, 0, W, H, gradient(0, ground, ...look.sky));
@@ -166,7 +161,29 @@ function stadium() {
       oval(flakes() * W, flakes() * H, r, r, '#ffffffc8');
     }
   }
+}
+
+// Each place paints one whole W by H scene on the current canvas, with the ground from
+// H * 0.639 down. The launch draws its moving rail, lane marks and ramp in the same colors.
+const scenery = {
+  stadium: { paint: paintStadium, rail: ['#ff7636', '#e9faff'], lane: '#ffe269', ramp: ['#ea4c12', '#ffad1b', '#eb450a'] },
+};
+for (const id of ['ice', 'city', 'reef', 'jungle', 'moon', 'canyon']) scenery[id] = scenery.stadium;
+
+function hereNow() {
+  return scenery[chosen?.place] ?? scenery.stadium;
+}
+function paintPlace(place, target, size) {
+  const live = c;
+  target.width = Math.round(W * size);
+  target.height = Math.round(H * size);
+  c = target.getContext('2d');
+  c.scale(size, size);
+  place.paint();
   c = live;
+}
+function paintArena() {
+  paintPlace(hereNow(), arena, scale);
 }
 function background() {
   c.drawImage(arena, 0, 0, W, H);

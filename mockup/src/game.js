@@ -50,7 +50,7 @@ function resize() {
   bounds.clue = [94, H * 0.58, 117, 117];
   turn?.layout?.();
   for (const id in controls) if (bounds[id]) place(controls[id], bounds[id]);
-  stadium();
+  paintArena();
 }
 const buttons = { start: 'Play', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
