@@ -151,7 +151,71 @@ test('two misses in a row bring an easier turn, and a step back takes three hard
     }
     saved = learner.save();
   }
-  assert.equal(saved.math.level, 3);
+  // The step that add-10 builds on was only skipped, so that is where the gap may be.
+  assert.equal(bank.math[saved.math.level].id, 'add-5');
+});
+
+test('a player who adds well but finds taking away hard keeps moving, and nothing learned is lost', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const promoted = {};
+    const { learner, log } = play((t, r) => r() < (t.type === 'take' ? 0.3 : 0.96), { seed: seed * 17 });
+    for (const { levelUp } of log) if (levelUp) promoted[levelUp] = (promoted[levelUp] || 0) + 1;
+    const math = Object.fromEntries(learner.summary().math.map((s) => [s.id, s]));
+    for (const id of ['add-5', 'add-10', 'make-10', 'teens', 'add-20'])
+      assert.ok(['learned', 'skipped', 'learning'].includes(math[id].state) && learner.save().math.skills[id].passed, seed + id);
+    for (const [id, n] of Object.entries(promoted)) assert.ok(n <= 2, `seed ${seed}: ${id} promoted ${n} times`);
+    const take = log.filter((x) => x.turn.type === 'take' && x.day > 110).length, all = log.filter((x) => x.turn.subject === 'math' && x.day > 110).length;
+    assert.ok(take / all > 0.05 && take / all < 0.6, `seed ${seed}: taking away in ${take} of ${all}`);
+  }
+});
+
+test('a skipped step is not called learned until it has its own record', () => {
+  let saved = on('math', 'take-5').save();
+  let learnedOn;
+  for (let day = 11; day < 90; day++) {
+    const learner = on('math', '', saved, day);
+    for (let i = 0; i < 6; i++) learner.report(learner.next('math'), right);
+    saved = learner.save();
+    const row = learner.summary().math.find((s) => s.id === 'add-5');
+    const tries = saved.math.skills['add-5'].tries;
+    if (row.state === 'learned') {
+      learnedOn ??= day;
+      assert.ok(tries.length >= 5 && new Set(tries.map((x) => x.day)).size >= 2);
+    } else assert.equal(row.state, 'skipped');
+  }
+  assert.ok(learnedOn);
+});
+
+test('a turn says whether it counted', () => {
+  const learner = on('math', 'add-5');
+  assert.deepEqual(learner.report(learner.next('math'), right), { levelUp: null, counted: false, right: false });
+  const turn = { ...learner.next('math'), model: false };
+  assert.deepEqual(learner.report(turn, wrong), { levelUp: null, counted: true, right: false });
+  assert.deepEqual(learner.report(turn, right), { levelUp: null, counted: false, right: false });
+});
+
+test('a damaged save never asks an impossible sum', () => {
+  const { saved } = play(() => true, { days: 3 });
+  for (const step of bank.math) {
+    saved.math.missed = { 'take:3,9': 1, 'take:5,5': 1, 'take:12,-2': 1, 'add:0,4': 1, 'add:2.5,2.5': 1, 'add:1,12': 1,
+      'ten:10,0': 1, 'teen:9,5': 1, 'count:4,1': 1, 'count:0,0': 1, 'add:-3,8': 1, 'take:20,15': 1 };
+    saved.math.skills[step.id].gap = 77;
+    const learner = createLearner({ bank, spelling, pictures, alike, saved, day: 300, random: seeded(2) });
+    learner.override('math', step.id);
+    for (let i = 0; i < 60; i++) {
+      const t = learner.next('math');
+      assert.ok(t.a >= 1 && t.answer >= 1 && t.answer <= 20 && Number.isInteger(t.answer) && t.b >= 0 && t.b <= 9, JSON.stringify(t));
+      learner.report(t, i % 3 ? right : wrong);
+    }
+  }
+});
+
+test('a backup is checked before it is used', () => {
+  const { saved } = play((t, r) => r() < 0.8, { days: 9 });
+  assert.ok(createLearner.valid(saved));
+  for (const bad of [null, {}, { version: 1 }, { version: 1, learner: {} }, { ...saved, version: 2 }, { ...saved, reading: undefined },
+    { ...saved, math: { ...saved.math, level: 99 } }, { ...saved, math: { ...saved.math, skills: {} } },
+    { ...saved, math: { ...saved.math, missed: { 'add:1,2': 'x' } } }]) assert.equal(createLearner.valid(bad), false);
 });
 
 test('a learned step comes back for review, and two bad days reopen it', () => {
