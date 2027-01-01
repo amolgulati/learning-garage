@@ -37,7 +37,7 @@ CHECK OFFLINE REOPENING
   opposite direction. Release when the dotted line points at your
   choice. Tapping the picture also throws the tire.
 • On the road, drag the truck or tap a number. Press Stomp to answer.
-  The voice says to tap a number and leaves out this last step.
+  The voice says to drive to the number, then stomp.
 • On a keyboard, use the left and right arrows to aim or drive.
   Space throws or stomps. Enter activates a focused gate.
 • Tap Count. When the trucks stop, tap each truck. Tap the same

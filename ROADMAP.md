@@ -5,7 +5,7 @@
 ### What to check in fling and drive
 
 - Try *sun* and *run* by pushing the tire toward a gate, pulling back in the opposite direction and tapping. Check the dotted aim, visible letters and feedback on landing. With reduced motion, skip the flight.
-- Count each truck once. Drive from 1 past 5 to 7 without answering. Move back to 5 and press **Stomp**. Check whether the player discovers that last step with the existing recordings.
+- Count each truck once. Drive from 1 past 5 to 7 without answering. Move back to 5 and press **Stomp**. Check whether the player follows the spoken direction to stomp.
 - Repeat with left and right arrows and Space. Check cancellation, two misses, guided finishes, the same reward and the switch of subjects on iPad and Mac. Progress storage and adaptation remain future work.
 
 ## Step 1 · Plan

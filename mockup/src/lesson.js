@@ -93,8 +93,8 @@ const reading = {
         enter('ask', turn.prompt);
         break;
       case 'ask':
-        // Offer help once on an untouched question. Replay stays neutral.
-        if (duration && t >= 8) enter('offer', 'bulb');
+        // Offer help once on an untouched question, with at least five quiet seconds first. Replay stays neutral.
+        if (duration && t >= Math.max(8, duration + 5)) enter('offer', 'bulb');
         break;
       case 'help':
       case 'hint':

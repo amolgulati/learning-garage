@@ -712,8 +712,61 @@ def test_recovery(page):
         assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
         print("Recovered speech", opening, flush=True)
 
+    def only_wakes(selector, key=None, drag=None):
+        # The sound comes back before release, between release and click, or after the click.
+        for moment in ("pointerup", "click", None) if not key else ("keyup", None):
+            snapshot = "[state === 'offer' ? 'ask' : state, turn.word, retry, mistakes, marked.size, position]"
+            before = page.evaluate(snapshot)
+            if key:
+                page.locator(selector).focus()
+            page.evaluate("""moment => {
+                window.sound = 'suspended';
+                Object.defineProperty(audio, 'state', {configurable: true, get: () => sound});
+                audio.resume = async () => {};
+                if (moment) window.addEventListener(moment, () => { sound = 'running'; }, {capture: true, once: true});
+            }""", moment)
+            if key:
+                page.keyboard.down(key)
+                page.keyboard.up(key)
+            else:
+                box = page.locator(selector).bounding_box()
+                x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                if drag:
+                    x, y = page.evaluate("""() => {
+                        const q = canvas.getBoundingClientRect(), [x, y] = bounds.tire;
+                        return [q.x + x * q.width / W, q.y + y * q.height / H];
+                    }""")
+                page.mouse.move(x, y)
+                page.mouse.down()
+                if drag:
+                    # Sound is back before the finger moves.
+                    page.evaluate("sound = 'running'")
+                    page.mouse.move(x + drag, y, steps=4)
+                page.mouse.up()
+            page.evaluate("sound = 'running'")
+            page.wait_for_timeout(120)
+            page.evaluate("delete audio.state; delete audio.resume")
+            assert page.evaluate(snapshot) == before, f"{key or 'Tap'} on {selector} did more than restart the sound"
+        print("Only woke the sound:", key or ("drag" if drag else "tap"), selector, flush=True)
+
+    def wake_for_real(selector):
+        # The same press with a context that really suspends and resumes.
+        before = page.evaluate("[state === 'offer' ? 'ask' : state, retry, mistakes]")
+        page.evaluate("audio.suspend()")
+        page.locator(selector).hover()
+        page.mouse.down()
+        page.wait_for_function("() => audio.state === 'running'")
+        page.wait_for_timeout(200)
+        page.mouse.up()
+        page.wait_for_timeout(120)
+        assert page.evaluate("[state === 'offer' ? 'ask' : state, retry, mistakes]") == before
+
     retry_speech("#mainAction", "ask")
     assert page.evaluate("turn === sun && voice.buffer === clips.ask")
+    only_wakes("#left")
+    only_wakes("#left", key="Enter")
+    only_wakes("#left", drag=90)
+    wake_for_real("#left")
     tap("#left" if page.evaluate("choices.left") == "sock" else "#right")
     stop_clock("throwing", "[retry, guideAfterModel, choices.left]", "ask")
     assert page.evaluate("!retry && !guideAfterModel")
@@ -722,6 +775,8 @@ def test_recovery(page):
     wait("retry")
     tap("#left" if page.evaluate("choices.left") == "sun" else "#right")
     wait("ready")
+    only_wakes("#mainAction")
+    only_wakes("#mainAction", key="Space")
     tap("#mainAction")
     stop_clock("race", "turn.word")
     wait("end")
@@ -730,9 +785,12 @@ def test_recovery(page):
     wait("arriving")
     assert page.evaluate("turn === turns.math[0] && voice.buffer === clips.join")
     wait("counting")
+    only_wakes("#truck1", key="Space")
     for n in range(1, 6):
         tap(f"#truck{n}")
     tap("#stop3")
+    only_wakes("#stomp")
+    only_wakes("#stomp", key="Space")
     stop_clock("total", "[mistakes, marked.size, position]")
     assert page.evaluate("!mistakes && position === 3")
     tap("#stomp")

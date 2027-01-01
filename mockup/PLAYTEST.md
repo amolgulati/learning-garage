@@ -22,7 +22,7 @@ The helper binds only to this device and only returns four fixed setup resources
 - **Keyboard** — Use Left and Right to aim or drive. Space throws or stomps, even with focus on another button. Try Enter on a focused gate. Tab and Enter also work for the five parked trucks and the other buttons.
 - Try a tiny drag, add a second finger, switch apps or resize during a drag. Check that none submits an answer. Watch for accidental double actions and overlapping targets in landscape on iPad and Mac.
 
-The recordings still describe tapping pictures, which works. The number prompts leave out **Stomp**. Watch whether the player finds it without coaching.
+The voice names each move: fling the tire, drive to the number, then stomp. Watch whether the player follows it without coaching.
 
 ## Count
 
@@ -34,7 +34,7 @@ The recordings still describe tapping pictures, which works. The number prompts 
 
 ## Read
 
-1. Tap **Read**. The robot invites the player to slide the sounds together. The speaker repeats the direction without modeling the word. After eight seconds on an untouched question the robot offers the bulb once. There is no time limit.
+1. Tap **Read**. The robot invites the player to slide the sounds together. The speaker repeats the direction without modeling the word. On an untouched question the robot offers the bulb once, after at least five quiet seconds. There is no time limit.
 2. Choose the **sun**, wait for the gate to open, then tap **Launch**. The truck waits for the player. Tap **Next** after the stunt. Count the trucks, Stomp at **5**, tap **Launch** and then **Next**.
 3. Watch the single **r** truck light up for the beginning of *robot*. Now the direction shortens to “Your turn! Fling the tire at the picture that matches!” Give the player time to try **run**. Choose the running hero and tap **Launch**. Use **Next** to count again. After that stunt, **Next** returns to *sun*. Picture positions may change.
 4. Choose the sock. Watch the trucks come together during a continuous blend, then hear the word at natural speed. Both gates stay available for a retry. Tap the bulb to repeat the demonstration. Choose the sock again. Only the matching gate should be active. Even here the speaker only repeats the direction. Tap the highlighted gate and launch the same stunt.

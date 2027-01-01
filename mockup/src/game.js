@@ -197,12 +197,20 @@ function near([cx, cy, w, h], x, y) {
 function playing() {
   return inLesson() && !onResume && !document.hidden && audio.state === 'running' && stalled <= 0.1;
 }
-window.addEventListener('pointerdown', (event) => {
-  // Restart suspended sound right away. This tap itself is still not an answer.
+// A tap or key that finds the sound stopped only restarts it. Nothing else may come
+// of that gesture, even if the sound is back before the finger or key lifts.
+function onlyWakes() {
+  const stopped = audio && !onResume && !['start', 'warming', 'loading'].includes(state)
+    && (audio.state !== 'running' || stalled > 0.1);
   wakeAudio();
+  return stopped;
+}
+window.addEventListener('pointerdown', (event) => {
+  const waking = onlyWakes();
   fingers.add(event.pointerId);
   cancelPointer();
-  if (fingers.size !== 1 || !event.isPrimary || event.button !== 0) return;
+  // With nothing pressed, the click that follows has no match and is ignored.
+  if (waking || fingers.size !== 1 || !event.isPrimary || event.button !== 0) return;
   const [x, y] = point(event);
   const id = event.target.id;
   if (controls[id] && !controls[id].disabled) pressed = id;
@@ -240,6 +248,7 @@ canvas.addEventListener('lostpointercapture', (event) => {
 });
 function blurGame() {
   fingers.clear();
+  wakingKey = '';
   cancelPointer();
   pending.length = 0;
 }
@@ -253,14 +262,23 @@ for (const [id, el] of Object.entries(controls)) {
     activate(id);
   });
 }
+let wakingKey = '';
 window.addEventListener('keydown', (event) => {
-  wakeAudio();
+  const acts = event.key === 'Enter' || event.key === ' ' || inLesson() && turn.keys?.(event.key);
+  if (onlyWakes() && acts) wakingKey = event.key;
+  if (wakingKey === event.key) return event.preventDefault();
   if (event.altKey || event.ctrlKey || event.metaKey || !inLesson() || onResume) return;
   const action = turn.keys?.(event.key);
   if (!action) return;
   // Suppress the synthetic Space click even when a different button has focus.
   event.preventDefault();
   if (!event.repeat && !fingers.size) submit(action);
+});
+window.addEventListener('keyup', (event) => {
+  if (wakingKey !== event.key) return;
+  // Buttons act on Space when it lifts.
+  event.preventDefault();
+  wakingKey = '';
 });
 document.addEventListener('visibilitychange', () => {
   blurGame();

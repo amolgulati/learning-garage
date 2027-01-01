@@ -138,7 +138,7 @@ function advanceCount(t) {
       break;
     case 'counting':
     case 'total':
-      if (!pointer && !offered && !pointNext && t >= 8) {
+      if (!pointer && !offered && !pointNext && t >= Math.max(8, duration + 5)) {
         offered = true;
         enter(state, 'bulb');
       }
