@@ -62,3 +62,22 @@ function spelling(word) {
   }
   return parts;
 }
+// Pictures a player could fairly mix up. Never offer two from one group on the same turn.
+const alike = [
+  'lid pot pan dish'.split(' '),
+  'hen chick duck'.split(' '),
+  'map rug'.split(' '),
+  'web bug moth'.split(' '),
+  'web net'.split(' '),
+  'cat fox'.split(' '),
+  'dog fox'.split(' '),
+  'ship boat'.split(' '),
+  'bus van'.split(' '),
+  'cup pot'.split(' '),
+  'fin fish seal'.split(' '),
+  'log tree leaf nut'.split(' '),
+  'box cube'.split(' '),
+  'hat lid'.split(' '),
+  'bag box'.split(' '),
+  'pin pen'.split(' '),
+];
