@@ -22,18 +22,29 @@ def assets(pattern):
 
 
 # A missing voice would otherwise leave a silent question.
-spoken = set(re.findall(r"^  (\w+): [\d.]+,$", read("sound.js"), re.M))
+lengths = json.loads((root / "audio/lengths.json").read_text())
+marks = json.loads((root / "audio/marks.json").read_text())
 recorded = {p.stem for p in root.glob("audio/*.mp3")}
-if not spoken or spoken != recorded:
-    raise SystemExit(f"Speech files don't match sound.js: {sorted(spoken ^ recorded)}")
+teaching = read("bank.js").split("  math: [")[0]
+words = {w for part in re.findall(r"words: '([^']+)'", teaching) for w in part.split()}
+needed = {f"{kind}_{w}" for w in words for kind in "ws"}
+wrong = set(lengths) ^ recorded | needed - recorded | words - set(marks)
+if wrong:
+    raise SystemExit(f"Speech files don't match: {sorted(wrong)}")
+missing = {w for w in words if not (root / "art" / f"{w}.webp").exists()}
+if missing:
+    raise SystemExit(f"Words without a picture: {sorted(missing)}")
 
 code = "\n".join(read(name + ".js") for name in (
-    "art", "arena", "sound", "lesson", "buildWord", "count", "race", "game"
+    "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "count", "garage", "race",
+    "showdown", "mission", "report", "smash", "game"
 ))
 html = (
     read("shell.html")
     .replace("/* IMAGES */", assets("art/*.webp"))
     .replace("/* SPEECH */", assets("audio/*.mp3"))
+    .replace("/* LENGTHS */", json.dumps(lengths, sort_keys=True))
+    .replace("/* MARKS */", json.dumps(marks, sort_keys=True))
     .replace("/* CODE */", code)
 )
 (root / "Showdown.html").write_text(html, encoding="utf8")

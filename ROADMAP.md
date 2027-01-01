@@ -1,13 +1,15 @@
 # Roadmap and approval points
 
-**Current state — Step 3, Build a word.** The [edition 7 playtest](mockup/PLAYTEST.md) keeps the alternating turns from milestone 4. Browser and device review are pending. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
+**Current state: the daily mission.** Milestones 1 to 6 are built, with the collection from 7, and a grown-up page with a text backup from 9. The [playtest guide](mockup/PLAYTEST.md) says how to try it. Hosting and deployment remain separate decisions.
 
-### What to check in Build a word
-
-- Try *sun* and *run* by pushing the tire toward a gate, pulling back in the opposite direction and tapping. Check the dotted aim, visible letters and feedback on landing. With reduced motion, skip the flight.
-- Build *sun*, then *run*. Check the three shuffled blocks for each sound, the retry and the guided hit. Interrupt the sound after the first letter and check that it stays in place. Listen for the full stretch and the word before Launch.
-- Count each truck once. Drive from 1 past 5 to 7 without answering. Move back to 5 and press **Stomp**. Check whether the player follows the spoken direction to stomp.
-- Repeat with left and right arrows and Space. Check cancellation, two misses, guided finishes, the same reward and the switch of subjects on iPad and Mac. Progress storage and adaptation remain future work.
+| Still to do | Why it matters |
+| --- | --- |
+| Check on a physical iPad | Touch, sound after an interruption and Home Screen storage are only simulated so far. |
+| Tune the level and length from real play | The rules are tested with simulated players. Real ones will differ. |
+| Listen to every recorded word | Speech recognition checked them. A person should too. |
+| Short sentences and stories | Reading stops at single words today. |
+| More prizes and places | The collection is complete after eight missions. |
+| Printable reports | The grown-up page covers the last seven days. |
 
 ## Step 1 · Plan
 

@@ -9,13 +9,47 @@ const rampHeight = 144,
   vy = speed * slope;
 const gravity = (2 * (rampHeight + vy * flight)) / (flight * flight);
 
-function pose(t) {
+const shortRate = 2.4;
+let ordinary, raceEnd, startX = 260;
+
+function startRace(short, from = startX) {
+  ordinary = short;
+  startX = short ? 260 : from;
+  crashed = landed = talking = false;
+  enter('race');
+  rev(short ? shortRate : 1);
+}
+function advanceRace(t) {
+  const elapsed = ordinary ? t * shortRate : t;
+  if (!ordinary && t >= crash && !crashed) {
+    crashed = true;
+    smash();
+  }
+  if (elapsed >= landing && !landed) {
+    landed = true;
+    effect('sine', 145, 29, 0.63, 0.38);
+  }
+  if (ordinary) {
+    if (elapsed >= landing + brake) finish();
+    return;
+  }
+  if (t >= landing + 0.32 && !talking) {
+    talking = true;
+    raceEnd = Math.max(6.57, t + speak('goo') + 0.1);
+  }
+  if (talking && t >= raceEnd) {
+    raceEnd = Infinity;
+    missionDone();
+  }
+}
+
+function pose(t, ride, short) {
   if (t < launchTime) {
     const x = 250 + 200 * t * t,
       p = clamp((x - 490) / 450);
     // The tread rests on the tangent. Lift the chassis for the finite axle spacing.
-    const front = clamp((x + 109 - 490) / 450),
-      rear = clamp((x - 109 - 490) / 450);
+    const axle = wheel => wheel ? clamp((x + wheel[1] - 490) / 450) : p;
+    const front = axle(ride.wheels[1]), rear = axle(ride.wheels[0]);
     const lift = rampHeight * ((front ** 2 + rear ** 2) / 2 - p * p);
     return { x, z: rampHeight * p * p + Math.max(0, lift), angle: -Math.atan(slope * p) };
   }
@@ -25,19 +59,19 @@ function pose(t) {
   const x = 940 + speed * (Math.min(u, flight) + b - (b * b) / (2 * brake));
   const z = Math.max(0, rampHeight + vy * u - gravity * u * u * 0.5);
   let angle = -Math.atan(slope) * (1 - jump) + 0.19 * Math.sin(Math.PI * jump);
-  if (!quiet) angle -= TAU * smooth(jump);
+  if (!short) angle -= TAU * smooth(jump);
   return { x, z, angle };
 }
-function rig(x, y, angle, roll, travel, scale) {
+function rig(ride, x, y, angle, distance, travel, scale) {
   c.save();
   c.translate(x, y - 110 * scale);
   c.scale(scale, scale);
   c.rotate(angle);
   c.save();
   c.translate(0, travel);
-  sprite('body', 0, -24, 420);
+  sprite(...ride.side);
   c.restore();
-  for (let d of [-1, 1]) sprite('wheel', d * 109, 42, 139, roll);
+  for (const [name, wx, wy, size] of ride.wheels) sprite(name, wx, wy, size, distance * 2 / size);
   c.restore();
 }
 function ramp() {
@@ -133,14 +167,33 @@ function confetti(t) {
     c.restore();
   }
 }
-function race(t) {
-  const { x, z, angle } = pose(t),
+function track(camera) {
+  // Guardrail, lane markers and track slime move at different depths.
+  for (let i = -2; i < 15; i++) {
+    const dx = i * 240 + camera * 0.49;
+    rect(dx, -72, 240, 25, navy);
+    rect(dx, -72, 232, 16, i % 2 ? '#ff7636' : '#e9faff', 4);
+    rect(240 * i, 45, 159, 14, '#ffe269', 5);
+    if (i % 3 === 1) puddle(i * 240, 7, 224, 48);
+  }
+}
+function racerPortrait(racer, x, y) {
+  oval(x, y + 3, 81, 81, navy);
+  oval(x, y, 75, 75, gradient(y - 75, 150, '#fff', '#69deff'));
+  sprite(racer.picture, x, y, 133);
+}
+function race(t, { ordinary = true } = {}) {
+  const ride = selected(chosen.ride);
+  if (state === 'end' || (quiet && state === 'race')) t = 7;
+  else if (ordinary) t *= shortRate;
+  const { x, z, angle } = pose(t, ride, ordinary),
     after = t - landing;
-  const camera = x - (250 + 214 * smooth(t / 2) + 215 * smooth(after / 1.57));
+  const origin = ordinary ? 260 : startX;
+  const camera = x - (origin + (464 - origin) * smooth(t / 2) + 215 * smooth(after / brake));
   const tracking = quiet ? 0 : Math.min(104, Math.max(0, 870 - H) * 0.63) * smooth(z / 241);
-  const floor = H * 0.807 + tracking,
+  const floor = H * 0.807 + tracking - Math.max(0, 170 - H * 0.193) * smooth(after / brake),
     air = t >= launchTime && after < 0;
-  const hit = Math.max(0, t - crash);
+  const hit = ordinary ? 0 : Math.max(0, t - crash);
   const shake = quiet ? 0 : Math.sin(hit * 65) * 12 * Math.exp(-7 * hit);
   // Follow tall jumps without cropping the tires on a wide display.
   c.drawImage(arena, 0, 0, W, H + tracking * 0.72);
@@ -154,39 +207,27 @@ function race(t) {
   }
   c.save();
   c.translate(-camera, floor + shake);
-  // Guardrail, lane markers and track slime move at different depths.
-  for (let i = -1; i < 15; i++) {
-    const dx = i * 240 + camera * 0.49;
-    rect(dx, -72, 240, 25, navy);
-    rect(dx, -72, 232, 16, i % 2 ? '#ff7636' : '#e9faff', 4);
-    rect(240 * i, 45, 159, 14, '#ffe269', 5);
-    if (i % 3 === 1) puddle(i * 240, 7, 224, 48);
-  }
+  track(camera);
   ramp();
-  puddle(2061, 4, 410, 81);
   shadow(x, air ? 0 : -z, 225, 26, air ? 0.24 : 0.83);
-  wall(t);
-  const splashed = t > crash + 0.25;
-  drGoo(
-    2350,
-    H * 0.188 - floor - (quiet ? 0 : Math.sin(hit * 17) * 67 * Math.exp(-1.7 * hit)),
-    228,
-    t,
-    splashed,
-  );
+  if (!ordinary) {
+    puddle(2061, 4, 410, 81);
+    if (!quiet) wall(t);
+    const bob = quiet ? 0 : Math.sin(hit * 17) * 54 * Math.exp(-1.7 * hit);
+    drGoo(2350, H * 0.22 - floor - bob, 210, quiet ? 0 : t, hit > 0.25);
+  }
   if (!quiet) {
     if (t < launchTime) burst(t, 163, 0, 35, 'dust');
     if (air) {
       for (let j = 0; j < 12; j++) {
-        let q = pose(t - 0.041 * j);
+        let q = pose(t - 0.041 * j, ride, ordinary);
         star(q.x - 142, -q.z - 108 + 28 * Math.sin(j * 7.8), 19 - j * 1.5, j % 2 ? '#76ffff' : '#ffce35');
       }
     }
     if (after >= 0) burst(after, x - 105, 0, 42, 'dust');
   }
-  const recoil = after > 0 ? Math.sin(after * 19) * 32 * Math.exp(-5 * after) : 0;
-  const travel =
-    state === 'ready' && !quiet ? 3 * Math.sin(performance.now() / 152) : recoil + Math.sin(t * 21) * 2;
+  const recoil = !quiet && after > 0 ? Math.sin(after * 19) * 32 * Math.exp(-5 * after) : 0;
+  const travel = quiet ? 0 : ride.hover ? 8 * Math.sin(clock() * 4) : recoil + Math.sin(t * 21) * 2;
   if (hit > 0 && hit < 0.42 && !quiet) {
     const r = 310 * Math.sin(Math.PI * (hit / 0.42) ** 0.6);
     c.save();
@@ -197,17 +238,18 @@ function race(t) {
     }
     c.restore();
   }
-  rig(x, -z, angle + recoil * 0.004, (x - 250) / 68, travel, 1);
-  if (!quiet) burst(t - crash, 1990, -229, 95, 'slime');
+  rig(ride, x, -z, angle + recoil * 0.004, x - 250, travel, 1);
+  if (!ordinary && !quiet) burst(t - crash, 1990, -229, 95, 'slime');
   c.restore();
   if (after > 0 && !quiet) confetti(after);
+  racerPortrait(selected(chosen.racer), 96, 96);
   if (state === 'ready') {
-    sprite('bot', 123, H * 0.214, 180, -0.15);
-    action('LAUNCH', performance.now() / 1000);
+    sprite('bot', 1150, H * 0.214, 180, -0.15);
+    action('LAUNCH', clock());
   }
   if (state === 'end') {
-    sprite('bot', 956, H * 0.24, 194, -0.14);
+    sprite('bot', 1070, H * 0.24, 194, -0.14);
     homeButton();
-    action('NEXT', performance.now() / 1000);
+    action('NEXT', clock());
   }
 }
