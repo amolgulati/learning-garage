@@ -1,6 +1,6 @@
 """New unlockable vehicles. Usage: cars.py name... [--fast]"""
 import sys
-src=open('prototype/studio/racers.py').read().split('def boots(')[0]
+src=open('mockup/studio/racers.py').read().split('def boots(')[0]
 exec(src)
 import time
 def lights(x,z,y=.95,w=.55,h=.27,m=lamp):
