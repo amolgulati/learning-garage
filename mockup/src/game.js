@@ -52,6 +52,7 @@ function resize() {
   place(canvas, [640, H / 2, W, H]);
   bounds.mainAction = [state === 'start' ? 429 : 640, H - 85, 376, 118];
   bounds.count = [851, H - 85, 376, 118];
+  bounds.garage = [1160, H - 85, 152, 118];
   bounds.resume = [640, H / 2, W, H];
   bounds.home = [100, H - 85, 110, 110];
   bounds.speaker = [94, H * 0.38, 117, 117];
@@ -75,6 +76,7 @@ function enter(next, clip) {
   start = clock();
   const label = buttons[next];
   controls.count.hidden = next !== 'start';
+  controls.garage.hidden = next !== 'start';
   controls.home.hidden = next !== 'end';
   controls.mainAction.hidden = !label;
   if (label) controls.mainAction.setAttribute('aria-label', label);
@@ -97,12 +99,15 @@ function takeTurn(subject) {
   positions[subject] = (index + 1) % list.length;
   begin(list[index]);
 }
-async function begin(activity) {
+function begin(activity) {
+  return warmUp(activity);
+}
+async function warmUp(activity) {
   turn = activity;
   enter('warming');
-  // The lesson is spoken, so don't start it without its voices.
+  // Both lessons and the garage can be the first gesture that opens sound.
   if ((!audio || Object.keys(clips).length < Object.keys(speech).length) && !(await unlock())) {
-    pause(() => begin(activity));
+    pause(() => warmUp(activity));
     return;
   }
   activity.begin();
@@ -140,14 +145,14 @@ function recover() {
     return;
   }
   if (state === 'race') startRace(ordinary);
-  else if (!turn.recover?.()) enter(state, entryClip);
+  else if (state === 'start' || !turn.recover?.()) enter(state, entryClip);
 }
 // Safari can report a running context whose clock has stopped. Every timed step waits on that clock.
 function watchAudio() {
   const now = performance.now() / 1000,
     gap = Math.min(0.1, now - lastFrame);
   lastFrame = now;
-  if (!audio || onResume || document.hidden || ['start', 'warming'].includes(state)) return;
+  if (!audio || onResume || document.hidden || state === 'warming') return;
   if (audio.currentTime !== heard) stalled = 0;
   else stalled += gap;
   heard = audio.currentTime;
@@ -178,6 +183,9 @@ function activate(id) {
     onResume = null;
     controls.resume.hidden = true;
     action();
+  } else if (id === 'garage') {
+    if (audio) submit(openGarage);
+    else openGarage();
   } else if (id === 'count') firstTurn('math');
   else if (id === 'home') submit(() => {
     if (voice) voice.stop();
@@ -214,7 +222,7 @@ function playing() {
 // A tap or key that finds the sound stopped only restarts it. Nothing else may come
 // of that gesture, even if the sound is back before the finger or key lifts.
 function onlyWakes() {
-  const stopped = audio && !onResume && !['start', 'warming', 'loading'].includes(state)
+  const stopped = audio && !onResume && !['warming', 'loading'].includes(state)
     && (audio.state !== 'running' || stalled > 0.1);
   wakeAudio();
   return stopped;

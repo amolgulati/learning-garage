@@ -173,6 +173,7 @@ function opening(t) {
   if (state === 'start') {
     action('READ', t);
     action('COUNT', t, 'count');
+    garageButton();
   } else {
     // A short voice indicator ties the introduction to the robot.
     c.save();

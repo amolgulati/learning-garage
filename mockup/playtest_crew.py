@@ -176,6 +176,114 @@ def only_wakes(page, selector, snapshot, key=None):
         assert page.evaluate(snapshot) == before, "Wake gesture changed progress"
 
 
+def garage(page, args, won):
+    def focused():
+        return page.evaluate("document.activeElement.getAttribute('aria-label')")
+
+    def arrow(key, name):
+        page.keyboard.press(key)
+        settle(page)
+        assert focused() == name, (key, focused())
+
+    def marked(racer, ride):
+        assert page.locator("button[aria-pressed=true]:visible").evaluate_all(
+            "buttons => buttons.map(b => b.getAttribute('aria-label'))") == [racer, ride]
+
+    def spaced():
+        assert page.locator("button:visible").evaluate_all("""buttons => {
+            const boxes = buttons.map(b => b.getBoundingClientRect());
+            return boxes.every((a, i) => a.left >= 0 && a.top >= 0 && a.right <= innerWidth
+                && a.bottom <= innerHeight && boxes.slice(i + 1).every(b =>
+                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+        }""")
+
+    wait(page, "start")
+    spaced()
+    if won == 0:
+        shot(page, args, "GarageTitle")
+        assert page.evaluate("!audio")
+    if won == 2:
+        for key in (None, "Enter", "Space"):
+            only_wakes(page, "#garage", "[state, spoken.length, chosen]", key)
+    before = page.evaluate("chosen")
+    assert before["won"] == won
+    count = page.evaluate("spoken.length")
+    choose(page, args, "Garage")
+    wait(page, "garage")
+    assert page.evaluate("start => spoken.slice(start)", count) == ["pick"]
+    assert page.evaluate("voice.buffer === clips.pick")
+    spaced()
+    shot(page, args, f"Garage{won}")
+    names = ["Captain", "Big Blue"] + [name for _, name in PRIZES]
+    labels = [name if i < won + 2 else ("Locked ride" if i % 2 else "Locked racer")
+              for i, name in enumerate(names)]
+    cards = page.locator("button[id^=bay]:visible")
+    assert cards.evaluate_all("bs => bs.map(b => b.getAttribute('aria-label'))") == labels[::2] + labels[1::2]
+    assert cards.evaluate_all("bs => bs.filter(b => b.disabled).length") == 8 - won
+    if won == 8:
+        marked("Captain", "Thunder")
+        choose(page, args, "Night Volt")
+        choose(page, args, "Star Jet")
+        marked("Night Volt", "Star Jet")
+        assert page.evaluate(SAVED) == {"won": 8, "racer": "volt", "ride": "star"}
+    else:
+        # Tab crosses the disabled end of the first row. Neither a real tap nor
+        # trying to focus a locked card and pressing Enter can select it.
+        last = won // 2
+        marked(names[won], names[won + 1])
+        cards.nth(last).focus()
+        page.keyboard.press("Tab")
+        assert focused() == "Big Blue"
+        for i in (last + 1, last + 6):
+            locked = cards.nth(i)
+            assert locked.is_disabled()
+            press(page, args, *center(locked))
+            settle(page)
+            assert page.evaluate("chosen") == before
+            cards.nth(last).focus()
+            locked.evaluate("b => b.focus()")
+            assert focused() == names[won]
+            page.keyboard.press("Enter")
+            settle(page)
+            assert page.evaluate("chosen") == before
+        arrow("ArrowRight", "Big Blue")
+        arrow("ArrowLeft", names[won])
+        arrow("ArrowDown", names[won + 1])
+        arrow("ArrowUp", names[won])
+        if won == 2:
+            only_wakes(page, "#bay0", "[state, chosen]", "Enter")
+            if args.input == "drag":
+                page.mouse.move(*center(cards.nth(1)))
+                page.mouse.down()
+                page.mouse.move(*center(cards.nth(0)), steps=4)
+                page.mouse.up()
+                settle(page)
+                assert page.evaluate("chosen") == before
+            if args.input == "keys":
+                cards.nth(1).focus()
+                arrow("ArrowLeft", "Captain")
+                page.keyboard.press("Enter")
+                settle(page)
+                arrow("ArrowDown", "Big Blue")
+                page.keyboard.press("Enter")
+                settle(page)
+            else:
+                choose(page, args, "Captain")
+                choose(page, args, "Big Blue")
+            marked("Captain", "Big Blue")
+            assert page.evaluate(SAVED) == page.evaluate("chosen") == {**collection_after(0), "won": 2}
+            assert page.evaluate("voice.buffer === clips.pick")
+            stop_clock(page, "garage", f"[chosen, {SAVED}]")
+            marked("Captain", "Big Blue")
+            choose(page, args, "Rex Rocket")
+            choose(page, args, "Chomper")
+            marked("Rex Rocket", "Chomper")
+            assert page.evaluate(SAVED) == before
+            assert page.evaluate("spoken.slice(-1)") == ["pick"]
+    choose(page, args, "Home")
+    wait(page, "start")
+
+
 def first_ready(page, args):
     choose(page, args, "Read")
     wait(page, "ask")
@@ -422,6 +530,7 @@ def run(engine, args, folder):
         context.on("weberror", lambda event: errors.append(str(event.error)))
         page = context.pages[0]
         open_offline(page, args)
+        garage(page, args, 0)
         short_launch(page, args)
         mission(page, args)
         print("PASS. Short launch and showdown through next turn.", flush=True)
@@ -429,8 +538,11 @@ def run(engine, args, folder):
         open_offline(page, args, reload=True)
         assert page.evaluate("quiet && chosen.won === 1")
         mission(page, args, recover=True)
+        garage(page, args, 2)
         remaining_prizes(page, args)
         print("PASS. Recovery, eight unlocks, ninth finish, offline reload and second edition.", flush=True)
+        garage(page, args, 8)
+        print("PASS. Garage choices, locked cards, keyboard navigation and sound recovery.", flush=True)
         damaged_storage(page)
         blocked_storage(context, args)
     finally:

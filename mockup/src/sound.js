@@ -14,6 +14,7 @@ const lengths = {
   goo: 2.59,
   pump: 2.68,
   pull: 2.86,
+  pick: 1.72,
   whoJoins: 1.21,
   whatRide: 1.12,
   rex: 1.74,
