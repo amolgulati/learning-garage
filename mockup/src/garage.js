@@ -138,11 +138,36 @@ for (const item of goldOrder) {
   pictures.set(item.picture, item);
   if (item.side) pictures.set(item.side[0], item);
 }
-function pictureFor(name) {
-  const item = pictures.get(name);
+function pictureFor(name, item = pictures.get(name)) {
   if (!item || !showsGold(item)) return art[name];
-  if (!gilded.has(name)) gilded.set(name, goldPicture(art[name]));
+  if (!gilded.has(name)) gilded.set(name, goldPicture(name));
   return gilded.get(name);
+}
+
+const cardBoxes = new Map(), cardCanvas = document.createElement('canvas');
+function visibleBox({ width, height, data }) {
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let y = 0, i = 3; y < height; y++) {
+    for (let x = 0; x < width; x++, i += 4) {
+      if (data[i] < 24) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = y;
+    }
+  }
+  return right < 0 ? [0, 0, width, height] : [left, top, right - left + 1, bottom - top + 1];
+}
+
+function picturePixels(name, target = cardCanvas) {
+  const image = art[name];
+  target.width = image.width;
+  target.height = image.height;
+  const ctx = target.getContext('2d', { willReadFrequently: target === cardCanvas });
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, image.width, image.height);
+  if (pictures.get(name)?.picture === name && !cardBoxes.has(name)) cardBoxes.set(name, visibleBox(pixels));
+  return pixels;
 }
 
 // Bronze shadows, gold midtones and nearly white highlights.
@@ -152,13 +177,9 @@ const goldMap = Array.from({ length: 256 }, (_, light) => {
   return tones[step].map((channel, i) => channel * (1 - mix) + tones[step + 1][i] * mix);
 });
 
-function goldPicture(image) {
+function goldPicture(name) {
   const target = document.createElement('canvas');
-  target.width = image.width;
-  target.height = image.height;
-  const ctx = target.getContext('2d');
-  ctx.drawImage(image, 0, 0);
-  const pixels = ctx.getImageData(0, 0, image.width, image.height), data = pixels.data;
+  const pixels = picturePixels(name, target), data = pixels.data;
   for (let i = 0; i < data.length; i += 4) {
     const light = 0.213 * data[i] + 0.715 * data[i + 1] + 0.072 * data[i + 2];
     if (light < 24 || !data[i + 3]) continue;
@@ -167,7 +188,7 @@ function goldPicture(image) {
     data[i + 1] = color[1];
     data[i + 2] = color[2];
   }
-  ctx.putImageData(pixels, 0, 0);
+  target.getContext('2d').putImageData(pixels, 0, 0);
   return target;
 }
 
@@ -357,9 +378,11 @@ function drawBay(item, id) {
   if (item.place && !open) sprite('lock', 0, (h - 46) / 2, 106);
   else {
     const picture = item.place ? placePicture(item, false) : open ? pictureFor(item.picture) : silhouette(item.picture);
-    const size = Math.min((w - 24) / picture.width, (h - 70) / picture.height);
-    const width = picture.width * size, height = picture.height * size;
-    c.drawImage(picture, -width / 2, (h - 46 - height) / 2, width, height);
+    if (!item.place && !cardBoxes.has(item.picture)) picturePixels(item.picture);
+    const box = cardBoxes.get(item.picture) ?? [0, 0, picture.width, picture.height];
+    const size = Math.min((w - 24) / box[2], (h - 70) / box[3]);
+    const width = box[2] * size, height = box[3] * size;
+    c.drawImage(picture, ...box, -width / 2, (h - 46 - height) / 2, width, height);
   }
   c.translate(0, h - 28);
   if (picked) {
