@@ -33,18 +33,26 @@ CHECK OFFLINE REOPENING
   file. Read and Count should appear without the setup window.
 • Turn up the volume. After each stunt, look for Next and the house.
   Next switches subjects. The house lets you start over.
+• For pictures, push the tire toward a gate or pull down in the
+  opposite direction. Release when the dotted line points at your
+  choice. Tapping the picture also throws the tire.
+• On the road, drag the truck or tap a number. Press Stomp to answer.
+  The voice says to drive to the number, then stomp.
+• On a keyboard, use the left and right arrows to aim or drive.
+  Space throws or stomps. Enter activates a focused gate.
 • Tap Count. When the trucks stop, tap each truck. Tap the same
-  truck twice and check that only one dot appears for it. Choose
-  5, watch the groups match 3 + 2 = 5 and press Launch.
+  truck twice and check that only one dot appears for it. Drive from
+  1 past 5 to 7. Nothing should happen until you press Stomp. Return
+  to 5, press Stomp, watch the groups match 3 + 2 = 5 and press Launch.
 • Tap Next. Try the speaker. It should repeat just the directions.
   Choose the sun, Launch, then Next. The trucks should have no dots.
-  Count them, choose 3, try the light bulb and then choose 2.
-  Tap the highlighted 5 and Launch. Check for the same stunt.
+  Count them, Stomp at 3, try the light bulb and then Stomp at 2.
+  Check that Stomp now works only at the highlighted 5. Launch again.
 • Tap the house, then Read. Check that the word is sun again.
   Choose the sock. Listen for connected sounds, then the word at
   normal speed. Try the bulb and choose the sock again. Follow the
   highlighted gate and Launch. Watch for the same jump and smash.
-• Tap Next, count the trucks, choose 5, Launch and tap Next.
+• Tap Next, count the trucks, Stomp at 5, Launch and tap Next.
   Listen for the start of “robot”. Both pictures should be available.
   Try the speaker, choose the running hero and Launch. Next brings
   back the trucks. After that stunt, Next starts sun again.

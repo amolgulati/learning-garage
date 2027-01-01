@@ -1,32 +1,14 @@
 const main = document.querySelector('main');
 const controls = Object.fromEntries([...document.querySelectorAll('button')].map((b) => [b.id, b]));
 const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const bounds = {},
-  choices = {};
-const sun = {
-  subject: 'reading', word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide',
-  begin() {
-    resetReading();
-    enter('intro', 'intro');
-  },
-};
-const run = {
-  subject: 'reading', word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide',
-  begin() {
-    resetReading();
-    enter('bridge', 'bridge');
-  },
-};
+const bounds = {};
 const turns = { reading: [sun, run], math: [counting] };
 const positions = { reading: 0, math: 0 };
-let turn,
-  guideAfterModel = false;
-let lastStill = '';
-let state = 'loading',
-  pressed = '',
-  start = 0,
-  duration = 0,
-  retry = false;
+let turn, pointer;
+const fingers = new Set();
+const pending = [];
+let lastStill = '', pressed = '', released = '';
+let state = 'loading', start = 0, duration = 0;
 let crashed = false,
   landed = false,
   talking = false;
@@ -40,6 +22,7 @@ function clock() {
   return audio ? audio.currentTime : performance.now() / 1000;
 }
 function resize() {
+  cancelPointer();
   lastStill = '';
   const { width, height } = main.getBoundingClientRect();
   H = Math.max(688, Math.min(990, (W * height) / width));
@@ -59,50 +42,39 @@ function resize() {
     });
   }
   place(canvas, [640, H / 2, W, H]);
-  const s = Math.min(H / 744, 1.12);
   bounds.mainAction = [state === 'start' ? 429 : 640, H - 85, 376, 118];
   bounds.count = [851, H - 85, 376, 118];
   bounds.resume = [640, H / 2, W, H];
   bounds.home = [100, H - 85, 110, 110];
-  placeCountRound();
   bounds.speaker = [94, H * 0.38, 117, 117];
   bounds.clue = [94, H * 0.58, 117, 117];
-  bounds.left = [399, H * 0.728, 400 * s, 310 * s];
-  bounds.right = [881, H * 0.728, 400 * s, 310 * s];
-  for (const id in controls) place(controls[id], bounds[id]);
+  turn?.layout?.();
+  for (const id in controls) if (bounds[id]) place(controls[id], bounds[id]);
   stadium();
 }
 const buttons = { start: 'Read', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
-  const titleChange = (state === 'start') !== (next === 'start');
+  cancelPointer();
+  pending.length = 0;
   state = next;
   entryClip = clip;
   onResume = null;
   stalled = 0;
-  controls.resume.hidden = true;
-  if (titleChange) resize();
+  for (const el of Object.values(controls)) el.hidden = true;
+  if (next === 'start' || next === 'warming') resize();
   lastStill = '';
   duration = clip ? speak(clip) : 0;
   start = clock();
-  const picking = ['ask', 'offer', 'retry', 'guide', 'repeating'].includes(next);
   const label = buttons[next];
   controls.count.hidden = next !== 'start';
   controls.home.hidden = next !== 'end';
   controls.mainAction.hidden = !label;
   if (label) controls.mainAction.setAttribute('aria-label', label);
-  controls.speaker.hidden = !picking;
-  controls.clue.hidden = !picking || next === 'guide';
-  for (const id of ['left', 'right']) {
-    controls[id].hidden = !picking;
-    controls[id].disabled = next === 'guide' && choices[id] === turn.other;
-    controls[id].setAttribute('aria-label', choices[id] || '');
-  }
-  updateCountControls();
+  document.querySelector('#status').textContent = '';
+  if (inLesson()) turn.controls();
 }
-function resetReading() {
-  retry = guideAfterModel = false;
-  choices.left = Math.random() < 0.5 ? turn.word : turn.other;
-  choices.right = choices.left === turn.word ? turn.other : turn.word;
+function inLesson() {
+  return turn && !['start', 'warming', 'race', 'end'].includes(state);
 }
 function firstTurn(subject) {
   positions.reading = positions.math = 0;
@@ -138,6 +110,8 @@ function launch() {
 }
 // One large button for any trouble. It never counts as a try or a hint.
 function pause(action) {
+  cancelPointer();
+  pending.length = 0;
   onResume = action;
   if (voice) voice.stop();
   voice = null;
@@ -155,17 +129,21 @@ function recover() {
     return;
   }
   if (state === 'race') launch();
-  else enter(state, entryClip);
+  else if (!turn.recover?.()) enter(state, entryClip);
 }
 // Safari can report a running context whose clock has stopped. Every timed step waits on that clock.
 function watchAudio() {
   const now = performance.now() / 1000,
     gap = Math.min(0.1, now - lastFrame);
   lastFrame = now;
-  if (!audio || onResume || document.hidden || ['start', 'warming', 'ready', 'end'].includes(state)) return;
+  if (!audio || onResume || document.hidden || ['start', 'warming'].includes(state)) return;
   if (audio.currentTime !== heard) stalled = 0;
   else stalled += gap;
   heard = audio.currentTime;
+  if (stalled > 0.1 || audio.state !== 'running') {
+    pending.length = 0;
+    if (pointer) cancelPointer();
+  }
   if (stalled > 1.5) pause(recover);
 }
 function drawPaused() {
@@ -177,8 +155,13 @@ function drawPaused() {
   oval(x, y, 138, 138, gradient(y - 138, 276, '#fff76b', '#ffce13', '#ff9611'));
   poly(navy, x - 42, y - 70, x + 78, y, x - 42, y + 70);
 }
+// A running context can have a frozen clock. Only commit lesson input after a
+// fresh audio tick. Changing steps or pausing discards any outstanding actions.
+function submit(action) {
+  if (onResume || document.hidden || audio.state !== 'running' || stalled > 0.1) return;
+  pending.push({ at: clock(), action });
+}
 function activate(id) {
-  wakeAudio();
   if (id === 'resume') {
     const action = onResume;
     onResume = null;
@@ -188,42 +171,119 @@ function activate(id) {
   else if (id === 'home') enter('start');
   else if (id === 'mainAction') {
     if (state === 'start') firstTurn('reading');
-    else if (state === 'end') nextTurn();
-    else if (state === 'ready') launch();
-  } else if (turn === counting) activateCount(id);
-  else if (id === 'speaker') {
-    enter(state === 'guide' ? 'guide' : 'repeating', turn.prompt);
-  } else if (id === 'clue') {
-    // Asking for more demonstrations never uses up a try.
-    guideAfterModel = false;
-    enter('hint', 'hint');
-  } else if (choices[id] === turn.word) {
-    enter('open', 'success');
-    effect('sine', 430, 1100, 0.25, 0.085);
-  } else {
-    guideAfterModel = retry;
-    enter(retry ? 'hint' : 'help', retry ? 'hint' : 'help');
-  }
+    else if (state === 'end') submit(nextTurn);
+    else if (state === 'ready') submit(launch);
+  } else submit(() => {
+    if (!controls[id].hidden && !controls[id].disabled) turn.activate(id);
+  });
 }
+
+function cancelPointer() {
+  pointer?.drag?.cancel();
+  pointer = null;
+  pressed = released = lastStill = '';
+}
+function point(event) {
+  const box = canvas.getBoundingClientRect();
+  return [(event.clientX - box.left) * W / box.width, (event.clientY - box.top) * H / box.height];
+}
+function inside([cx, cy, w, h], x, y) {
+  return Math.abs(x - cx) <= w / 2 && Math.abs(y - cy) <= h / 2;
+}
+// Let a small finger land a little outside a picture it wants to drag.
+function near([cx, cy, w, h], x, y) {
+  return inside([cx, cy, w * 1.4, h * 1.4], x, y);
+}
+function playing() {
+  return inLesson() && !onResume && !document.hidden && audio.state === 'running' && stalled <= 0.1;
+}
+// A tap or key that finds the sound stopped only restarts it. Nothing else may come
+// of that gesture, even if the sound is back before the finger or key lifts.
+function onlyWakes() {
+  const stopped = audio && !onResume && !['start', 'warming', 'loading'].includes(state)
+    && (audio.state !== 'running' || stalled > 0.1);
+  wakeAudio();
+  return stopped;
+}
+window.addEventListener('pointerdown', (event) => {
+  const waking = onlyWakes();
+  fingers.add(event.pointerId);
+  cancelPointer();
+  // With nothing pressed, the click that follows has no match and is ignored.
+  if (waking || fingers.size !== 1 || !event.isPrimary || event.button !== 0) return;
+  const [x, y] = point(event);
+  const id = event.target.id;
+  if (controls[id] && !controls[id].disabled) pressed = id;
+  const drag = event.target === canvas && playing() ? turn.drag?.(x, y) : null;
+  if (drag && event.isTrusted) canvas.setPointerCapture(event.pointerId);
+  pointer = { id: event.pointerId, x, y, drag };
+});
+function movePointer(event) {
+  if (pointer?.id !== event.pointerId) return;
+  const [x, y] = point(event);
+  const dx = x - pointer.x, dy = y - pointer.y;
+  if (pointer.drag) {
+    if (!playing()) return cancelPointer();
+    pointer.drag.move(dx, dy);
+    lastStill = '';
+  } else if (Math.hypot(dx, dy) > 24) pressed = '';
+}
+window.addEventListener('pointermove', movePointer);
+window.addEventListener('pointerup', (event) => {
+  fingers.delete(event.pointerId);
+  movePointer(event);
+  if (pointer?.id !== event.pointerId) return;
+  const { drag } = pointer;
+  pointer = null;
+  released = pressed;
+  pressed = '';
+  if (drag) drag.end();
+});
+window.addEventListener('pointercancel', (event) => {
+  fingers.delete(event.pointerId);
+  cancelPointer();
+});
+canvas.addEventListener('lostpointercapture', (event) => {
+  if (pointer?.id === event.pointerId) cancelPointer();
+});
+function blurGame() {
+  fingers.clear();
+  wakingKeys.clear();
+  cancelPointer();
+  pending.length = 0;
+}
+window.addEventListener('blur', blurGame);
+window.addEventListener('resize', cancelPointer);
 for (const [id, el] of Object.entries(controls)) {
-  el.addEventListener('click', () => {
-    if (!el.hidden && !el.disabled) activate(id);
-  });
-  el.addEventListener('pointerdown', () => {
-    pressed = id;
+  el.addEventListener('click', (event) => {
+    // Native keyboard and accessibility clicks have no pointer tap to match.
+    if (el.hidden || el.disabled || fingers.size || (event.detail && released !== id)) return;
+    released = '';
+    activate(id);
   });
 }
-for (const event of ['pointerup', 'pointercancel', 'blur'])
-  window.addEventListener(event, () => {
-    pressed = '';
-  });
+const wakingKeys = new Set();
+window.addEventListener('keydown', (event) => {
+  const presses = event.key === 'Enter' || event.key === ' ';
+  if (onlyWakes() && (presses || inLesson() && turn.keys?.(event.key))) wakingKeys.add(event.key);
+  // Holding a key never presses a button again, whatever happened since it went down.
+  if (wakingKeys.has(event.key) || (presses && event.repeat)) return event.preventDefault();
+  if (event.altKey || event.ctrlKey || event.metaKey || !inLesson() || onResume) return;
+  const action = turn.keys?.(event.key);
+  if (!action) return;
+  // Suppress the synthetic Space click even when a different button has focus.
+  event.preventDefault();
+  if (!event.repeat && !fingers.size) submit(action);
+});
+window.addEventListener('keyup', (event) => {
+  // Buttons act on Space when it lifts.
+  if (wakingKeys.delete(event.key)) event.preventDefault();
+});
 document.addEventListener('visibilitychange', () => {
+  blurGame();
   if (!audio) return;
   if (document.hidden) audio.suspend();
   else wakeAudio();
-});
-document.addEventListener('pointerdown', () => {
-  wakeAudio();
 });
 function advance(t) {
   if (state === 'race') {
@@ -245,38 +305,7 @@ function advance(t) {
     }
     return;
   }
-  if (t < duration) return;
-  if (turn === counting) return advanceCount(t);
-  switch (state) {
-    case 'intro':
-    case 'bridge':
-      enter('ask', turn.prompt);
-      break;
-    case 'ask':
-      // Offer help once on an untouched question. Replay stays neutral.
-      if (duration && t >= 8) enter('offer', 'bulb');
-      break;
-    case 'help':
-    case 'hint':
-      enter('blend', turn.model);
-      break;
-    case 'blend':
-      enter('natural', turn.word);
-      break;
-    case 'natural':
-      if (guideAfterModel) enter('guide', turn.guide);
-      else {
-        retry = true;
-        enter('retry', 'again');
-      }
-      break;
-    case 'repeating':
-      enter(retry ? 'retry' : 'ask');
-      break;
-    case 'open':
-      ready();
-      break;
-  }
+  if (inLesson() && state !== 'ready' && t >= duration) turn.advance(t);
 }
 function frame() {
   watchAudio();
@@ -288,24 +317,20 @@ function frame() {
     requestAnimationFrame(frame);
     return;
   }
+  while (pending.length && clock() > pending[0].at) pending.shift().action();
   advance(clock() - start);
   const t = Math.max(0, clock() - start);
   // Avoid repainting a still lesson on every display refresh.
-  const still =
-    (turn === counting && isCountStill()) ||
-    ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state) ||
-    (state === 'offer' && t > duration);
+  const still = inLesson() && turn.still?.(t);
   const key = still ? state + pressed : '';
   if (key && lastStill === key) {
     requestAnimationFrame(frame);
     return;
   }
   lastStill = key;
-  if (['start', 'intro', 'warming'].includes(state)) opening(quiet ? 0 : performance.now() / 1000);
-  else if (turn === counting && state === 'ready') drawCountRound(t);
-  else if (['ready', 'race', 'end'].includes(state)) race(state === 'ready' ? 0 : state === 'end' ? 7 : t);
-  else if (turn === counting) drawCountRound(t);
-  else lesson(t);
+  if (state === 'start' || state === 'warming') opening(quiet ? 0 : performance.now() / 1000);
+  else if (state === 'race' || state === 'end') race(state === 'end' ? 7 : t);
+  else turn.draw(t);
   requestAnimationFrame(frame);
 }
 within(20, Promise.all(

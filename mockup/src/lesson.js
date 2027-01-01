@@ -1,3 +1,201 @@
+const choices = {};
+let retry, guideAfterModel, aim, pull, shot;
+const gates = ['left', 'right'];
+const throwTime = 0.34;
+const reading = {
+  subject: 'reading',
+  begin() {
+    retry = guideAfterModel = false;
+    aim = pull = shot = null;
+    choices.left = Math.random() < 0.5 ? this.word : this.other;
+    choices.right = choices.left === this.word ? this.other : this.word;
+    enter(this.intro, this.intro);
+  },
+  layout() {
+    const w = Math.min(312, H * 0.36);
+    bounds.left = [350, H * 0.605, w, w * 0.775];
+    bounds.right = [930, H * 0.605, w, w * 0.775];
+    bounds.tire = [640, H * 0.82, 132, 132];
+  },
+  controls() {
+    if (!['ask', 'offer', 'retry', 'guide', 'repeating'].includes(state)) return;
+    controls.speaker.hidden = false;
+    controls.clue.hidden = state === 'guide';
+    controls.clue.setAttribute('aria-label', 'Help me blend');
+    for (const id of gates) {
+      controls[id].hidden = false;
+      controls[id].disabled = state === 'guide' && choices[id] === this.other;
+      controls[id].setAttribute('aria-label', choices[id]);
+      if (state === 'guide' && !controls[id].disabled) aim = id;
+    }
+  },
+  activate(id) {
+    if (id === 'speaker') {
+      enter(state === 'guide' ? 'guide' : 'repeating', this.prompt);
+    } else if (id === 'clue') {
+      guideAfterModel = false;
+      aim = null;
+      enter('hint', 'hint');
+    } else fling(id);
+  },
+  keys(key) {
+    if (controls.left.hidden) return;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') return () => {
+      const id = key === 'ArrowLeft' ? 'left' : 'right';
+      if (controls[id].disabled) return;
+      aim = id;
+      controls[id].focus({ preventScroll: true });
+      lastStill = '';
+    };
+    if (key === ' ') return () => {
+      const focused = document.activeElement.id;
+      fling(aim || (gates.includes(focused) && focused));
+    };
+  },
+  drag(x, y) {
+    if (controls.left.hidden || !near(bounds.tire, x, y)) return;
+    aim = null;
+    return {
+      move(dx, dy) {
+        const distance = Math.hypot(dx, dy);
+        const scale = Math.min(1, 55 / (distance || 1));
+        // A sideways push can drift down a little without reversing its aim.
+        const pullback = dy > Math.abs(dx) / 3;
+        const id = (pullback ? -dx : dx) < 0 ? 'left' : 'right';
+        // Straight up or down points at neither gate, so it is not an answer.
+        aim = distance >= 35 && Math.abs(dx) >= 12 && !controls[id].disabled ? id : null;
+        pull = { dx: dx * scale, dy: dy * scale };
+      },
+      cancel() {
+        aim = pull = null;
+      },
+      end() {
+        const target = aim, from = pull;
+        this.cancel();
+        if (target) submit(() => fling(target, from));
+      },
+    };
+  },
+  recover() {
+    if (state !== 'throwing') return false;
+    // An interrupted flight never landed. Return the tire and repeat the prompt.
+    enter(shot.previous, this.prompt);
+    return true;
+  },
+  advance(t) {
+    if (pointer && !controls.left.hidden) return;
+    switch (state) {
+      case 'throwing':
+        if (t >= throwTime) landTire(shot.id);
+        break;
+      case 'intro':
+      case 'bridge':
+        enter('ask', turn.prompt);
+        break;
+      case 'ask':
+        // Offer help once on an untouched question, with at least five quiet seconds first. Replay stays neutral.
+        if (duration && t >= Math.max(8, duration + 5)) enter('offer', 'bulb');
+        break;
+      case 'help':
+      case 'hint':
+        enter('blend', turn.model);
+        break;
+      case 'blend':
+        enter('natural', turn.word);
+        break;
+      case 'natural':
+        if (guideAfterModel) enter('guide', turn.guide);
+        else {
+          retry = true;
+          enter('retry', 'again');
+        }
+        break;
+      case 'repeating':
+        enter(retry ? 'retry' : 'ask');
+        break;
+      case 'open':
+        ready();
+        break;
+    }
+  },
+  still(t) {
+    return ['ask', 'help', 'hint', 'natural', 'retry', 'repeating'].includes(state)
+      || (state === 'offer' && t > duration);
+  },
+  draw(t) {
+    if (state === 'intro') opening(quiet ? 0 : performance.now() / 1000);
+    else if (state === 'ready') race(0);
+    else lesson(t);
+  },
+};
+const sun = {
+  ...reading, intro: 'intro', word: 'sun', other: 'sock', prompt: 'ask', model: 'slow', guide: 'guide',
+};
+const run = {
+  ...reading, intro: 'bridge', word: 'run', other: 'rest', prompt: 'yourTurn', model: 'slowRun', guide: 'runGuide',
+};
+
+function fling(id, from = { dx: 0, dy: 0 }) {
+  if (!id || controls[id].disabled || controls[id].hidden) return;
+  aim = null;
+  if (quiet) return landTire(id);
+  shot = { id, from, previous: state };
+  enter('throwing');
+}
+function landTire(id) {
+  if (choices[id] === turn.word) {
+    enter('open', 'success');
+    effect('sine', 430, 1100, 0.25, 0.085);
+  } else {
+    guideAfterModel = retry;
+    enter(retry ? 'hint' : 'help', retry ? 'hint' : 'help');
+  }
+}
+
+function sling(t) {
+  const [x, y, size] = bounds.tire;
+  const flying = state === 'throwing';
+  const p = flying ? clamp(t / throwTime) : 0;
+  const target = flying ? shot.id : aim;
+  const [tx, ty] = target ? bounds[target] : [x, y];
+  const from = flying ? shot.from : pull;
+  const dx = from?.dx || 0, dy = from?.dy || 0;
+  const fork = y - 46;
+  shadow(x, y + 89, 145, 22);
+  for (const side of [-1, 1]) {
+    const post = x + side * 91;
+    rect(post - 13, fork, 26, 137, gradient(fork, 137, '#ffce42', '#ff7819', '#c54315'), 12, navy, 7);
+    oval(post, fork, 19, 19, navy);
+    oval(post, fork, 13, 13, '#ffdf43');
+  }
+  c.save();
+  c.lineJoin = c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x - 91, fork);
+  c.lineTo(flying ? x : x + dx, flying ? fork : y + dy);
+  c.lineTo(x + 91, fork);
+  for (const [width, color] of [[18, navy], [8, '#ff5782']]) {
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  c.restore();
+  if (!flying && target) {
+    const path = (u) => [x + dx + (tx - x - dx) * u, y + dy + (ty - y - dy) * u - 176 * u * (1 - u)];
+    const [, , w, h] = bounds[target];
+    // Stop at the gate so the dots never cover its picture.
+    let end = 1;
+    while (end > 0.1 && inside([tx, ty, w + 20, h + 20], ...path(end))) end -= 0.01;
+    for (let i = 1; i <= 6; i++) {
+      const [px, py] = path((i / 6) * end);
+      oval(px, py, 10, 10, navy);
+      oval(px, py, 7, 7, '#fff896');
+    }
+  }
+  sprite('wheel', x + dx + (tx - x - dx) * p, y + dy + (ty - y - dy) * p - 176 * p * (1 - p),
+    size * (1 - 0.35 * p), Math.sign(tx - x) * TAU * p);
+}
+
 function speaker() {
   const [x, y] = bounds.speaker;
   c.save();
@@ -53,7 +251,7 @@ function gate(id, t) {
   const guided = state === 'guide',
     won = state === 'open' && correct;
   const lift = won ? smooth((t - 0.19) / 1.23) : 0;
-  const lit = (guided && correct) || won;
+  const lit = (guided && correct) || won || aim === id || (state === 'throwing' && shot.id === id);
   c.save();
   c.translate(x, y + (pressed === id ? 4 : 0));
   c.scale(w / 400, h / 310);
@@ -198,10 +396,11 @@ function lesson(t) {
   sprite('bot', 113, H * 0.162, Math.min(190, H * 0.234), -0.12);
   if (!controls.speaker.hidden) speaker();
   if (!controls.clue.hidden) bulb(t);
-  for (const id of ['left', 'right']) {
+  for (const id of gates) {
     if (moving || state === 'natural') c.globalAlpha = 0.67;
     if (state === 'guide' && choices[id] === turn.other) c.globalAlpha = 0.38;
     gate(id, t);
     c.globalAlpha = 1;
   }
+  if (!controls.left.hidden || state === 'throwing') sling(t);
 }

@@ -1,6 +1,8 @@
 # Learning Garage
 
-**Step 3, milestone 4.** The offline playtest alternates reading and counting. Choose **Read** or **Count** to go first. After each stunt, **Next** switches subjects and the house returns to the title. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
+**Step 3, fling and drive.** In the offline playtest, fling a tire at the matching picture or tap the gate. After counting the trucks, drive to a number from 1 to 7 and press **Stomp**. Drag the truck or tap a number to move. On a keyboard, use the arrow keys and Space for both activities.
+
+Choose **Read** or **Count** to go first. After each stunt, **Next** switches subjects and the house returns to the title. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
 
 A masked hero and a talking robot run a garage in a toy city. One morning, Dr. Goo covers the stadium in slime. To clear a ramp, the player blends the sounds on three letter trucks. To rescue the next truck, they work out how many are stranded. Then they tap **Launch** and send a monster truck through the slime.
 
