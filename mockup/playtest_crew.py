@@ -16,7 +16,7 @@ PACKAGE = ROOT / f"GarageCounting{EDITION}.zip"
 ORIGIN = "http://127.0.0.1:8765"
 ADDRESS = f"{ORIGIN}/counting-{EDITION}/"
 SECOND = f"{ORIGIN}/counting-crew-test/"
-SAVED = "JSON.parse(localStorage.getItem('garage.rides.1'))"
+SAVED = "JSON.parse(localStorage.getItem(saveKey)).crew"
 PRIZES = [("rex", "Rex Rocket"), ("dino", "Chomper"), ("nova", "Nova Star"),
           ("star", "Star Jet"), ("cinder", "Cinder"), ("lavat", "Lava Crusher"),
           ("volt", "Night Volt"), ("thunder", "Thunder")]
@@ -110,6 +110,7 @@ def wait(page, state):
 
 def settle(page):
     page.wait_for_function("() => !pending.length")
+    page.evaluate("saving")
 
 
 def shot(page, args, name):
@@ -140,7 +141,7 @@ def choose(page, args, label):
 
 def stop_clock(page, state, kept):
     wait(page, state)
-    snapshot = f"[turn?.subject, turn?.word, progress.mission, entryClip, {kept}]"
+    snapshot = f"[turn?.subject, turn?.word, {{...progress.mission, seconds: 0}}, entryClip, {kept}]"
     before = page.evaluate(snapshot)
     page.evaluate("""() => {
         const at = audio.currentTime;
@@ -623,11 +624,11 @@ def remaining_prizes(page, args):
             wait(page, "start")
         assert page.evaluate("dayFinished()")
     play(page, args)
-    assert page.evaluate("""() => {
+    assert page.evaluate("""async () => {
         const done = missionFinished;
         let calls = 0;
         missionFinished = () => { calls++; done(); };
-        missionDone();
+        await missionDone();
         return calls === 1 && state === 'scene' && entryClip === 'gooBye';
     }""")
     after_prize(page)
@@ -636,6 +637,7 @@ def remaining_prizes(page, args):
     assert page.evaluate("exits[0].clip === 'smash' && !spoken.includes('clean')")
     assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(8)
     assert page.evaluate("chooseItem('hero') && !chooseItem('hero') && !chooseItem('unknown')")
+    page.evaluate("saving")
     changed = {**collection_after(8), "racer": "hero"}
     assert page.evaluate(SAVED) == changed
     open_offline(page, args, SECOND)
@@ -645,8 +647,7 @@ def remaining_prizes(page, args):
 def damaged_storage(page):
     def read(raw):
         return page.evaluate("""raw => {
-            localStorage.setItem('garage.rides.1', raw);
-            return loadRides();
+            try { return crewFrom(JSON.parse(raw)); } catch { return crewFrom(null); }
         }""", raw)
 
     for raw in ['{', 'null', '[]', '"text"', '{"won":"8"}', '{"won":-1,"racer":"rex"}']:
@@ -665,6 +666,7 @@ def blocked_storage(context, args):
         page.add_init_script("""(() => {
             const denied = () => { throw Error('Storage unavailable'); };
             const fault = 'FAULT';
+            if (fault === 'setItem') Storage.prototype.getItem = () => null;
             if (fault === 'property') Object.defineProperty(window, 'localStorage', {get: denied});
             else Storage.prototype[fault] = denied;
         })()""".replace("FAULT", fault))

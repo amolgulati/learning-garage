@@ -176,6 +176,7 @@ function landTire(id) {
     effect('sine', 430, 1100, 0.25, 0.085);
   } else {
     turn.result.first = false;
+    turn.misses = (turn.misses || 0) + 1;
     guideAfterModel = retry;
     enter(retry ? 'hint' : 'help', retry ? 'hint' : 'help');
   }

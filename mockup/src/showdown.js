@@ -7,13 +7,13 @@ function showdown() {
   resize();
 }
 
-function missionDone() {
-  if (state === 'mystery' || state === 'reveal') return;
-  // Count the mission before the prize, so closing the game here can't win it twice.
-  countMission();
+async function missionDone() {
+  if (dayFinished() || state === 'mystery' || state === 'reveal') return;
   // Keep the finishing racer in the corner, even when the prize is a new racer.
   const racer = selected(chosen.racer), lesson = turn;
-  const item = earnItem();
+  const owner = progress, item = countMission();
+  await saving;
+  if (owner !== progress) return;
   if (!item) return missionFinished();
 
   // Recovery re-enters only the interrupted audio step, never the award above.

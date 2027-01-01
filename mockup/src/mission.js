@@ -1,84 +1,203 @@
-// One mission a day: a few reading and math turns, then a showdown with Dr. Goo's slime machine.
-// learner.js picks each turn. This file keeps the story, the time and the saved progress.
+// The mission, learner and collection travel together in one save and one backup.
 const saveKey = 'garage.learning.1';
-const secondsPerTurn = 32; // A first guess. Real turns replace it.
-const fewestTurns = 6, mostTurns = 18;
+const fewestTurns = 4;
 const rolling = ['carrier', 'wheel', 'bus', 'van', 'bike', 'train'];
 const standing = ['carrier', 'wheel', 'duck', 'frog', 'crab', 'fish', 'chick', 'bug', 'cake', 'hen', 'snail', 'rose'];
 
-let learner, progress, missionLast = false;
+let learner, progress, missionLast = false, currentPlan = null;
 let scenes = [], sceneIndex = 0, afterScenes, levelName = '';
-let turnStarted = 0, currentPlan = null;
+let lastRead, saveFailed = false, saving = Promise.resolve();
+let timedFrom = null, ending = false;
 
-// Whole local days, so a late evening and the next morning are two days everywhere.
 function today(now = new Date()) {
   return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
 }
-function loadProgress() {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(saveKey));
-  } catch (error) {
-    console.info('Progress starts fresh', error.message);
+
+const whole = (n, max = 1e6) => Number.isInteger(n) && n >= 0 && n <= max;
+const seconds = n => Number.isFinite(n) && n >= 0 && n <= 1e7;
+const flag = value => typeof value === 'boolean';
+function validPlan(plan) {
+  if (!plan || !['math', 'reading'].includes(plan.subject)) return false;
+  const { subject, skill, type, key, word, others, blocks, a, b, total, answer } = plan;
+  if (typeof key !== 'string' || typeof type !== 'string') return false;
+  const step = bank[subject].find(s => s.id === skill);
+  if (!step || !flag(plan.model) || ['easy', 'probe', 'review'].some(k => k in plan && !flag(plan[k]))) return false;
+  if (subject === 'math') {
+    if (type !== step.kind || !flag(plan.hidden) || (plan.hidden && !['add', 'take'].includes(type))
+      || !whole(a, 20) || !a || !whole(b, 9) || !whole(total, 20) || total < step.min || total > step.max
+      || !whole(answer, 20) || !answer || key !== type + ':' + a + ',' + b) return false;
+    if (type === 'count') return b === 0 && total === a && answer === a;
+    if (!b) return false;
+    if (type === 'take') return total === a && answer === a - b;
+    if (total !== a + b) return false;
+    if (type === 'ten') return total === 10 && answer === b;
+    return answer === total && (type === 'add' || (type === 'teen' && a === 10));
   }
-  startProgress(saved);
+  if (!step.turns.includes(type) || !step.words.includes(word) || key !== type + ':' + word) return false;
+  if (type === 'picture') {
+    if (!Array.isArray(others) || ![1, 2].includes(others.length)) return false;
+    const pictures = [word, ...others];
+    return new Set(pictures).size === pictures.length && pictures.every(w =>
+      bank.reading.some(s => s.words.includes(w)) && Object.hasOwn(images, w))
+      && !alike.some(group => pictures.filter(w => group.includes(w)).length > 1);
+  }
+  if (!Array.isArray(blocks) || blocks.some(row => !Array.isArray(row) || row.length !== 3
+    || row.some(v => typeof v !== 'string' || (v.length !== 1 && !pairs.includes(v))))) return false;
+  // Reuse the lesson's checks for row size, drawing and exactly one correct choice.
+  try { turnFor(plan); return true; } catch { return false; }
 }
-function startProgress(saved) {
-  const number = (x, low, high, otherwise) => (Number.isFinite(x) && x >= low && x <= high ? x : otherwise);
+
+function validPending(p, m) {
+  if (!p || !validPlan(p.plan) || p.plan.subject !== m.subject || !flag(p.last)
+    || (p.last && m.turns < fewestTurns - 1) || !whole(p.space, p.plan.type === 'build' ? p.plan.blocks.length - 1 : 0)
+    || (p.plan.type === 'build' && isSilent(p.plan.word, p.space)) || !whole(p.misses, 2)) return false;
+  const r = p.result;
+  return r && [r.first, r.help, r.guided].every(flag) && !(r.first && (r.help || r.guided || p.misses));
+}
+
+function validLine(x) {
+  return x && whole(x.day) && whole(x.turns) && whole(x.counted, x.turns) && whole(x.right, x.counted) && seconds(x.seconds);
+}
+function validBackup(data) {
+  const m = data?.mission, crew = data?.crew;
+  if (data?.version !== 1 || !whole(data.revision, Number.MAX_SAFE_INTEGER) || !whole(data.ahead)
+    || ![3, 5, 8].includes(data.minutes) || !crew || !whole(crew.won, collection.length - 2)
+    || ['racer', 'ride'].some(k => crewFrom(crew)[k] !== crew[k])) return false;
+  if (!m || !whole(m.day) || !m.day || data.ahead > m.day || !whole(m.turns, 100) || !seconds(m.seconds)
+    || !whole(m.allowed, 99) || !m.allowed || !whole(m.finished, m.allowed)
+    || !['reading', 'math'].includes(m.subject) || !Number.isFinite(m.left) || m.left < 0 || m.left > 1
+    || !flag(m.launch) || m.launch !== (m.left === 0) || (m.launch && m.turns < fewestTurns)
+    || (m.pending !== null && (m.launch || !validPending(m.pending, m)))
+    || (m.finished === m.allowed && (m.pending || m.turns))) return false;
+  return Array.isArray(data.log) && data.log.length <= 200 && data.log.every((x, i) =>
+    validLine(x) && x.day <= m.day && (!i || x.day > data.log[i - 1].day))
+    && createLearner.valid(data.learner) && data.learner.day === m.day;
+}
+
+function loadProgress() {
+  let saved, oldCrew;
+  try {
+    const raw = localStorage.getItem(saveKey);
+    saved = JSON.parse(raw);
+    if (raw !== null && saved?.version !== 1) throw Error('Unknown save format');
+    if (!saved?.crew) {
+      const old = localStorage.getItem(ridesKey);
+      try { oldCrew = JSON.parse(old); } catch { /* Leave a damaged older collection untouched. */ }
+    }
+    lastRead = raw;
+  } catch {
+    // An unreadable record may contain good progress. Leave it alone.
+    lastRead = undefined;
+    saveFailed = true;
+  }
+  startProgress(saved, oldCrew);
+  if (oldCrew && lastRead !== undefined) saveProgress();
+}
+
+function startProgress(saved, oldCrew) {
+  const m = saved?.mission || {};
   const log = Array.isArray(saved?.log) ? saved.log : [];
-  const mission = saved?.mission;
+  chosen = crewFrom(saved?.crew ?? oldCrew);
   progress = {
-    version: 1,
-    learner: saved?.learner ?? null,
-    // Days added after the device's date was once set too far ahead.
-    ahead: Math.round(number(saved?.ahead, 0, 1e6, 0)),
+    version: 1, revision: whole(saved?.revision, Number.MAX_SAFE_INTEGER) ? saved.revision : 0,
+    learner: saved?.learner ?? null, crew: chosen,
+    ahead: whole(saved?.ahead) ? saved.ahead : 0,
     minutes: [3, 5, 8].includes(saved?.minutes) ? saved.minutes : 5,
     mission: {
-      day: number(mission?.day, 0, 1e6, 0), turns: number(mission?.turns, 0, 99, 0),
-      seconds: number(mission?.seconds, 0, 7200, 0), finished: number(mission?.finished, 0, 99, 0),
-      allowed: number(mission?.allowed, 1, 99, 1), subject: mission?.subject === 'math' ? 'math' : 'reading',
-      left: number(mission?.left, 0, 1, 1),
+      day: whole(m.day) ? m.day : 0, turns: whole(m.turns, 100) ? m.turns : 0,
+      seconds: seconds(m.seconds) ? m.seconds : 0, finished: whole(m.finished, 99) ? m.finished : 0,
+      allowed: whole(m.allowed, 99) && m.allowed ? m.allowed : 1, subject: m.subject === 'math' ? 'math' : 'reading',
+      left: Number.isFinite(m.left) && m.left >= 0 && m.left <= 1 ? m.left : 1,
+      launch: false, pending: null,
     },
-    log: log.filter((x) => x && [x.day, x.seconds, x.turns, x.right].every(Number.isFinite))
-      .map(({ day, seconds, turns, right }) => ({ day, seconds, turns, right })).slice(-200),
+    // Older logs had no way to distinguish practice from independent attempts.
+    log: log.map(x => x && x.counted === undefined ? { ...x, counted: 0, right: 0 } : x)
+      .filter(validLine).slice(-200),
   };
-  openDay();
+  const mission = progress.mission;
+  mission.finished = Math.min(mission.finished, mission.allowed);
+  if (!dayFinished() && mission.day > 0) {
+    mission.launch = mission.turns >= fewestTurns && mission.left === 0;
+    if (!mission.launch && validPending(m.pending, mission)) mission.pending = m.pending;
+  }
+  openDay(true);
 }
-// Start today's page, unless it is open already. Learning carries over. The mission doesn't.
-function openDay() {
-  // A date far in the future must not use up every mission until then. Carry on counting from it.
-  const jump = progress.mission.day - (today() + progress.ahead);
+
+const dayFinished = () => progress.mission.finished >= progress.mission.allowed;
+function openDay(loading = false) {
+  const m = progress.mission;
+  // A clock correction should not lock out the next day. An unfinished mission
+  // keeps its starting day, even when it is resumed after midnight.
+  const now = today();
+  const jump = m.day - (now + progress.ahead);
   if (jump > 1) progress.ahead += jump + 1;
-  const day = Math.max(today() + progress.ahead, progress.mission.day);
-  learner = createLearner({
-    bank, spelling, alike, pictures: Object.keys(images), saved: progress.learner, day,
-  });
-  if (progress.mission.day !== day) {
-    const subject = day % 2 ? 'math' : 'reading';
-    progress.mission = { day, turns: 0, seconds: 0, finished: 0, allowed: 1, subject, left: 1 };
+  const date = now + progress.ahead;
+  const continuing = m.day > 0 && (m.turns || m.pending) && !dayFinished() && jump <= 1;
+  const day = continuing ? m.day : Math.max(date, m.day);
+  if (!loading && day === m.day) return false;
+  if (day !== m.day) {
+    progress.mission = { day, turns: 0, seconds: 0, finished: 0, allowed: 1,
+      subject: day % 2 ? 'math' : 'reading', left: 1, launch: false, pending: null };
   }
-}
-function saveProgress() {
-  progress.learner = learner.save();
-  try {
-    localStorage.setItem(saveKey, JSON.stringify(progress));
-  } catch (error) {
-    // Private browsing or full storage. Play goes on, and the grown-up page says so.
-    console.info('Progress not saved', error.message);
-    return false;
-  }
+  learner = createLearner({ bank, spelling, alike, pictures: Object.keys(images), saved: progress.learner, day });
   return true;
 }
-const dayFinished = () => progress.mission.finished >= progress.mission.allowed;
 
-// ----- turns
-
-function planTurn() {
-  const { subject } = progress.mission;
-  const plan = learner.next(subject, { easy: missionLast });
-  currentPlan = plan;
-  return turnFor(plan);
+// Recheck inside the write as well. A storage event can still be waiting in another tab's queue.
+function syncProgress() {
+  if (!progress || lastRead === undefined) return;
+  const raw = localStorage.getItem(saveKey);
+  if (raw === lastRead) return;
+  const saved = JSON.parse(raw);
+  if (raw !== null && (saved?.version !== 1 || (saved.revision ?? 0) < progress.revision)) throw Error('Unrecognized save');
+  lastRead = raw;
+  timedFrom = null;
+  if (voice) voice.stop();
+  report.hidden = true;
+  report.replaceChildren();
+  startProgress(saved);
+  goHome();
 }
+function checkStorage() {
+  try { syncProgress(); } catch { saveFailed = true; }
+}
+window.addEventListener('storage', event => {
+  if (event.key === saveKey || event.key === null) checkStorage();
+});
+
+function saveProgress(replacement = null) {
+  const owner = progress;
+  if (!replacement) progress.learner = learner.save();
+  const write = () => {
+    if (owner !== progress || lastRead === undefined) return false;
+    // Never replace the turn partway through its input handler on browsers without locks.
+    if (localStorage.getItem(saveKey) !== lastRead) {
+      queueMicrotask(checkStorage);
+      return false;
+    }
+    const record = { ...(replacement || progress), revision: progress.revision + 1 };
+    const raw = JSON.stringify(record);
+    localStorage.setItem(saveKey, raw);
+    lastRead = raw;
+    saveFailed = false;
+    if (replacement) startProgress(record);
+    else progress.revision = record.revision;
+    return true;
+  };
+  // Serialize simultaneous writers where Web Locks are available. Older browsers
+  // still compare the entire record, including its revision, before every write.
+  saving = (async () => {
+    try {
+      const locks = globalThis.navigator?.locks;
+      return locks ? await locks.request(saveKey, write) : write();
+    } catch {
+      saveFailed = true;
+      return false;
+    }
+  })();
+  return saving;
+}
+
 function turnFor(plan) {
   const { type, word, others, blocks: rows, model } = plan;
   if (type === 'picture') {
@@ -91,57 +210,113 @@ function turnFor(plan) {
   return numberStory({ ...plan, thing: list[Math.floor(Math.random() * list.length)] });
 }
 
-// How many turns are likely left, from the time used and the pace so far.
+// Count time between steps, including Launch and the closing scenes. An unattended
+// button can add at most 30 seconds. The sound clock stops in the background.
+function dayLog() {
+  const day = progress.mission.day;
+  if (progress.log.at(-1)?.day !== day) {
+    progress.log.push({ day, seconds: 0, turns: 0, counted: 0, right: 0 });
+    if (progress.log.length > 200) progress.log.shift();
+  }
+  return progress.log.at(-1);
+}
+function countTime() {
+  if (timedFrom === null) return;
+  const now = clock(), spent = Math.max(0, Math.min(30, now - timedFrom));
+  timedFrom = now;
+  if (!ending) progress.mission.seconds += spent;
+  if (spent) dayLog().seconds += spent;
+}
+
 function turnsLeft() {
   const { turns, seconds } = progress.mission;
-  const pace = turns ? (seconds + secondsPerTurn) / (turns + 1) : secondsPerTurn;
-  // Keep about a minute for the showdown, the unlock and free play.
-  const byTime = Math.round((progress.minutes * 60 - 60 - seconds) / pace);
-  return Math.max(0, Math.max(fewestTurns - turns, Math.min(mostTurns - turns, byTime)));
+  // Reserve the showdown introduction, counts, flight, prize and closing scenes.
+  // Allow eight seconds to play with the slime, with no limit on actual play.
+  const prize = collection[chosen.won + 2];
+  const reveal = prize ? lengths[prize.side ? 'whatRide' : 'whoJoins'] + Math.max(2.4, lengths[prize.id] + 0.4) : 0;
+  const scenes = ['showdown', 'gooLast', 'gooBye', 'saved', 'allDone'];
+  const closing = scenes.reduce((sum, clip) => sum + lengths[clip] + 0.25, 0);
+  const launch = ['pump', ...powerUp.counts, 'pull'].reduce((sum, clip) => sum + lengths[clip], 6.57);
+  const endingTime = closing + launch + reveal + 8 + lengths.clean + 0.4;
+  const pace = turns ? seconds / turns : 25;
+  const estimate = Math.round((progress.minutes * 60 - endingTime - seconds) / Math.max(7, pace));
+  return Math.max(0, fewestTurns - turns, Math.min(6 * progress.minutes - turns, estimate));
 }
 
 function startMission() {
-  openDay();
   askedToFling = false;
-  const { turns } = progress.mission;
-  const fresh = turns === 0;
+  const mission = progress.mission;
+  const fresh = !mission.turns && !mission.pending;
   const known = progress.log.length > 0;
-  whenReady(() => playScenes(fresh
-    ? [{ clip: known ? 'welcomeBack' : 'hello', who: 'bot' }, { clip: 'gooStart', who: 'goo' }]
-    : [{ clip: 'welcomeBack', who: 'bot' }], beginTurn));
+  whenReady(() => {
+    timedFrom = clock();
+    ending = false;
+    if (mission.launch) {
+      missionLast = true;
+      turn = { controls() {}, draw() { race(0); } };
+      enter('ready');
+    } else playScenes(fresh
+      ? [{ clip: known ? 'welcomeBack' : 'hello', who: 'bot' }, { clip: 'gooStart', who: 'goo' }]
+      : [{ clip: 'welcomeBack', who: 'bot' }], beginTurn);
+  });
 }
 function beginTurn() {
-  missionLast = turnsLeft() <= 1;
-  turnStarted = clock();
-  begin(planTurn());
+  countTime();
+  const saved = progress.mission.pending;
+  const left = turnsLeft();
+  missionLast = saved?.last ?? (left <= 1);
+  // After a guided answer, give the player a familiar pair to finish with.
+  const easy = missionLast || (left === 2 && turn?.result?.guided);
+  const plan = saved?.plan ?? learner.next(progress.mission.subject, { easy });
+  begin(turnFor(plan));
+  if (saved) {
+    if (saved.space) turn.startSpace(saved.space);
+    Object.assign(turn.result, saved.result);
+    turn.misses = saved.misses;
+    if (plan.type === 'picture') retry = !turn.result.first;
+    if (turn.misses >= 2 || (!turn.row && turn.result.guided)) {
+      turn.result.guided = true;
+      if (turn.subject === 'math') turn.showCount();
+      else enter('guide', turn.row ? (plan.type === 'first' ? 'hitLetter' : 'bright') : 'hitBright');
+    }
+  }
+  currentPlan = plan;
+  rememberTurn();
 }
-// Called once, when the answer has been found and Launch is about to appear.
+
+// All three activities enter a feedback step immediately after a hint or miss.
+function rememberTurn() {
+  if (!currentPlan || !turn?.result) return;
+  const { first, help, guided } = turn.result;
+  progress.mission.pending = { plan: currentPlan, result: { first, help, guided },
+    misses: turn.misses || 0, space: turn.space || 0, last: missionLast };
+  saveProgress();
+}
 function turnSolved() {
   if (!currentPlan) return;
+  countTime();
   const { mission } = progress;
-  const spent = Math.max(0, Math.min(120, clock() - turnStarted));
-  const { levelUp } = learner.report(currentPlan, turn.result);
+  const { levelUp, counted, right } = learner.report(currentPlan, turn.result);
   levelName = levelUp || '';
   mission.turns++;
-  mission.seconds += spent;
   mission.subject = currentPlan.subject === 'reading' ? 'math' : 'reading';
-  const line = progress.log.at(-1)?.day === mission.day ? progress.log.at(-1)
-    : progress.log[progress.log.push({ day: mission.day, seconds: 0, turns: 0, right: 0 }) - 1];
+  const line = dayLog();
   line.turns++;
-  line.seconds = Math.round(line.seconds + spent);
-  if (turn.result.first && !currentPlan.model) line.right++;
-  progress.log = progress.log.slice(-200);
-  currentPlan = null;
-  // The machine only ever gets weaker, whatever the pace.
-  const left = missionLast ? 0 : turnsLeft();
+  if (counted) {
+    line.counted++;
+    if (right) line.right++;
+  }
+  currentPlan = mission.pending = null;
+  mission.launch = missionLast;
+  const left = missionLast ? 0 : Math.max(1, turnsLeft());
   mission.left = Math.min(mission.left, left / (mission.turns + left));
   saveProgress();
 }
+
 // The stunt is over. Say what changed, then carry on.
 function nextTurn() {
   const { mission } = progress;
-  // Count the stunt and the launch in the mission's time too.
-  mission.seconds += Math.max(0, Math.min(30, clock() - start));
+  countTime();
   const list = [];
   if (levelName) list.push({ clip: 'levelUp', who: 'bot', level: true });
   const left = turnsLeft(), before = mission.turns - 1;
@@ -151,14 +326,19 @@ function nextTurn() {
   levelName = '';
   playScenes(list, beginTurn);
 }
-// The machine is smashed. Count it at once, before the prize is shown.
+
 function countMission() {
+  countTime();
+  ending = true;
   const { mission } = progress;
   mission.finished++;
   mission.turns = mission.seconds = 0;
   mission.left = 1;
-  missionLast = false;
+  missionLast = mission.launch = false;
+  currentPlan = mission.pending = null;
+  const prize = earnItem();
   saveProgress();
+  return prize;
 }
 function missionFinished() {
   playScenes([{ clip: 'gooBye', who: 'goo', beaten: true }, { clip: 'saved', who: 'bot', beaten: true }],
@@ -168,7 +348,13 @@ function dayDone() {
   playScenes([{ clip: 'allDone', who: 'bot', beaten: true }], goHome);
 }
 function goHome() {
-  turn = null;
+  const played = timedFrom !== null;
+  countTime();
+  timedFrom = null;
+  currentPlan = turn = null;
+  levelName = '';
+  openDay();
+  if (played) saveProgress();
   enter('start');
 }
 

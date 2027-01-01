@@ -1,0 +1,252 @@
+// Run with node --test mission.test.mjs. Exercise the actual lesson transitions with
+// a simulated audio clock. No browser, real storage or player records are needed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+const lengths = JSON.parse(read('audio/lengths.json'));
+const marks = JSON.parse(read('audio/marks.json'));
+const images = Object.fromEntries(readdirSync(new URL('art/', import.meta.url)).map(file => [file.split('.')[0], true]));
+const files = ['bank', 'learner', 'lesson', 'buildWord', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
+const source = files.map(file => read('src/' + file + '.js')).join('\n');
+const game = read('src/game.js');
+const load = new Function('globalThis', 'document', 'window', 'localStorage', 'lengths', 'marks', 'images', 'Math', `
+  const audio = {currentTime: 0}, clips = {}, speech = {}, H = 800;
+  const matchMedia = () => ({matches:false});
+  let voice, day = 100;
+  const speak = id => lengths[id], effect = () => {}, chime = effect, rev = effect, smash = effect;
+  ${source}
+  ${game.slice(0, game.indexOf('window.addEventListener'))}
+  ${game.slice(game.indexOf('function advance('), game.indexOf('function frame('))}
+  today = () => day;
+  resize = () => turn?.layout?.();
+  loadProgress();
+  enter('start');
+  return code => eval(code);
+`);
+
+function storage() {
+  const data = new Map();
+  return {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    record: () => JSON.parse(data.get('garage.learning.1')),
+  };
+}
+function open(store, seed = 7) {
+  const button = id => ({ id, hidden: true, style: {}, setAttribute() {}, before() {}, replaceChildren() {} });
+  const buttons = [...read('src/shell.html').matchAll(/<button id="(.*?)"/g)].map(m => button(m[1]));
+  const document = {
+    querySelector: button, querySelectorAll: () => buttons,
+    createElement() { const el = button(); buttons.push(el); return el; },
+  };
+  const math = Object.create(Math);
+  math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
+  return load({navigator: {locks: store.locks}}, document, { addEventListener() {} }, store, lengths, marks, images, math);
+}
+
+// Delay each answer from the time its buttons appear. Let every scene play.
+// Wait for the pump and pull directions and play with the slime for eight seconds.
+async function session(minutes, delay, launchDelay, misses, seed = 7) {
+  const store = storage(), run = open(store, seed);
+  run('progress.minutes = ' + minutes + '; startMission()');
+  let question = null, due = 0, wrong = 0;
+  for (let tick = 1; tick < 40000; tick++) {
+    const now = tick / 20;
+    run('audio.currentTime += 0.05; advance(clock() - start)');
+    await run('saving');
+    const state = run('state');
+    if (state === 'start') {
+      const line = store.record().log[0];
+      assert.ok(run('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
+      assert.equal(store.record().crew.won, 1);
+      assert.ok(line.turns >= 4);
+      assert.ok(Math.abs(line.seconds - now) < 1);
+      return [line.turns, Math.round(now)];
+    }
+    if (['ask', 'block', 'offer', 'guide', 'retry', 'question'].includes(state)) {
+      if (!question) { due = now + delay; question = true; }
+      if (now < due) continue;
+      const miss = wrong < misses && state !== 'guide';
+      if (miss) wrong++;
+      if (run('turn.subject') === 'math') {
+        run(miss ? 'turn.drive(turn.answer === turn.from ? turn.to : turn.from)' : 'turn.drive(turn.answer)');
+        run("turn.activate('stomp')");
+      } else {
+        const id = run("turn.targets.find(id => (turn.row ? turn.row[id] === spelling(turn.word)[turn.space] : choices[id] === turn.word) === " + !miss + ")");
+        run("turn.activate('" + id + "')");
+      }
+      question = null;
+    } else if (state === 'ready' && run('clock() - start') >= launchDelay) {
+      wrong = 0;
+      run('launch()');
+    } else if (state === 'pump' && run("turn.pumps < 5 && (turn.pumps || clock() - start >= duration)")) {
+      run("turn.activate('ride')");
+    } else if (state === 'pull' && run('clock() - start >= duration')) run('turn.release(0)');
+    else if (state === 'smash' && run("entryClip === 'smash' && clock() - start >= turn.popped.size + 1"))
+      run("turn.keys(' ')()");
+  }
+  assert.fail('Mission did not finish');
+}
+
+test('mission lengths with the recorded lines', async () => {
+  for (const player of [[0.5, 0.5, 0], [3, 1, 0], [6, 2, 0], [15, 5, 2], [3, 22, 0], [25, 5, 2]]) {
+    const row = [];
+    for (const minutes of [3, 5, 8]) {
+      const [turns, elapsed] = await session(minutes, ...player);
+      row.push(turns + ' turns, ' + Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0'));
+    }
+    console.log(player, row);
+  }
+});
+
+test('one commit for mission and prize, even when a write fails', async () => {
+  const store = storage(), old = JSON.stringify({won: 1, racer: 'rex', ride: 'truck'});
+  store.setItem('garage.rides.1', old);
+  const run = open(store);
+  const write = store.setItem;
+  const attempts = [];
+  store.setItem = (key, raw) => {
+    attempts.push(JSON.parse(raw));
+    throw Error('Full');
+  };
+  await run('missionDone()');
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].mission.finished, 1);
+  assert.equal(attempts[0].crew.won, 2);
+  assert.equal(store.record().mission.finished, 0);
+  assert.equal(store.record().crew.won, 1);
+  assert.ok(run('saveFailed && chosen.won === 2 && dayFinished()'));
+  store.setItem = write;
+  await run('saveProgress()');
+  assert.ok(!run('saveFailed'));
+  const later = open(store);
+  await later('missionDone()');
+  assert.ok(later('chosen.won === 2 && dayFinished()'));
+  assert.equal(store.getItem('garage.rides.1'), old);
+});
+
+test('an unreadable record is never overwritten, and a stale tab yields before writing', async () => {
+  const store = storage(), older = open(store);
+  older('beginTurn()');
+  const newer = open(store);
+  await newer('missionDone()');
+  older("turn.activate('clue')");
+  assert.equal(await older('saving'), false);
+  assert.ok(older("state === 'start' && !currentPlan && !turn && chosen.won === 1 && dayFinished()"));
+  assert.equal(store.record().minutes, 5);
+  const read = store.getItem;
+  store.getItem = () => { throw Error('Unavailable'); };
+  const blocked = open(store);
+  store.getItem = read;
+  await blocked('missionDone()');
+  assert.equal(store.record().revision, 2);
+  assert.ok(blocked('saveFailed && dayFinished()'));
+  for (const raw of ['{', '{"version":99}']) {
+    store.setItem('garage.learning.1', raw);
+    const tab = open(store);
+    await tab('missionDone()');
+    assert.equal(store.getItem('garage.learning.1'), raw);
+  }
+});
+
+test('a hint and each miss survive reopening, including later blocks', () => {
+  const store = storage(), first = open(store);
+  first(`currentPlan = {subject:'reading', type:'build', word:'sun', model:false,
+    skill:'short-ue', key:'build:sun', blocks:[['s','m','t'],['u','a','i'],['n','t','s']]};
+    begin(turnFor(currentPlan)); turn.startSpace(1); turn.activate('clue');
+    turn.land(turn.targets.find(id => turn.row[id] !== 'u'))`);
+  assert.ok(first('validBackup(progress)'));
+  const second = open(store);
+  second('beginTurn()');
+  assert.ok(second("turn.space === 1 && turn.result.help && !turn.result.first && turn.misses === 1"));
+  second("turn.land(turn.targets.find(id => turn.row[id] !== 'u'))");
+  const last = open(store);
+  last('beginTurn()');
+  assert.ok(last("turn.space === 1 && turn.misses === 2 && turn.result.guided && state === 'guide'"));
+});
+
+test('the final Launch survives reopening and the clock changes day only at home', async () => {
+  const store = storage(), run = open(store);
+  await run("Object.assign(progress.mission, {turns:3, seconds:300, subject:'math'}); beginTurn(); turn.activate('clue'); ready()");
+  assert.ok(run('progress.mission.launch && validBackup(progress)'));
+  const next = open(store);
+  next('startMission()');
+  assert.ok(next("state === 'ready' && missionLast && progress.mission.turns === 4 && !currentPlan"));
+  next('audio.currentTime += 1200; countTime()');
+  assert.equal(next('progress.mission.seconds'), 330);
+  next('day++');
+  await next('missionDone()');
+  assert.equal(store.record().mission.day, 100);
+  next('goHome()');
+  assert.ok(next('!dayFinished() && progress.mission.day === 101 && chosen.won === 1'));
+});
+
+test('refuse incomplete backups and bad plans, including impossible operands', async () => {
+  const store = storage(), run = open(store);
+  run("progress.mission.subject = 'math'; beginTurn()");
+  const valid = store.record();
+  assert.ok(run('validBackup(progress)'));
+  for (const patch of [
+    'data.learner = {version:1}', 'data.minutes = 6', 'data.crew.ride = "star"', 'delete data.mission',
+    'data.log = [{day:100,turns:1,counted:0,right:1,seconds:5}]', 'data.mission.pending.result.help = 1',
+    'data.mission.pending.plan.answer = -6', 'data.mission.pending.plan.key = "count:7,8"',
+    'Object.assign(data.mission.pending.plan,{type:"take",skill:"take-5",a:3,b:9,answer:-6,key:"take:3,9"})',
+  ]) assert.ok(!run('const data = JSON.parse(JSON.stringify(progress)); ' + patch + '; validBackup(data)'), patch);
+  const invalid = structuredClone(valid);
+  invalid.mission.pending.plan.answer = -6;
+  store.setItem('garage.learning.1', JSON.stringify(invalid));
+  assert.equal(open(store)('progress.mission.pending'), null);
+  store.setItem = () => { throw Error('Full'); };
+  const other = open(store);
+  assert.equal(await other('saveProgress({...progress, minutes:8})'), false);
+  assert.ok(other('progress.minutes === 5 && saveFailed'));
+});
+
+test('generated plans pass the same checks as plans loaded from disk', () => {
+  const run = open(storage());
+  for (const subject of ['reading', 'math']) {
+    const steps = run('bank.' + subject);
+    for (const step of steps) {
+      run("learner.override('" + subject + "', '" + step.id + "')");
+      for (let i = 0; i < 60; i++) {
+        const plan = run("learner.next('" + subject + "')");
+        assert.ok(run('validPlan(' + JSON.stringify(plan) + ')'), JSON.stringify(plan));
+        run('learner.report(' + JSON.stringify(plan) + ', {first:' + (i % 3 !== 1) + '})');
+      }
+    }
+  }
+});
+
+test('the log follows the learner decision on every opportunity', () => {
+  const run = open(storage());
+  run(`learner.report = plan => plan;
+    for (const [counted, right] of [[false,false],[true,false],[true,true],[false,false]]) {
+      currentPlan = {subject:'reading', counted, right};
+      turn = {result:{first:true}};
+      turnSolved();
+    }`);
+  const {turns, counted, right} = run('progress.log[0]');
+  assert.deepEqual([turns, counted, right], [4, 2, 1]);
+  assert.ok(!run('nextIdea(learner.summary()).includes("first mission")'));
+});
+
+test('two tabs finishing together can commit only one award', async () => {
+  const store = storage();
+  let queue = Promise.resolve(), writes = 0;
+  const write = store.setItem;
+  store.setItem = (key, value) => { writes++; write(key, value); };
+  store.locks = { request(key, action) {
+    assert.equal(key, 'garage.learning.1');
+    queue = queue.then(action);
+    return queue;
+  } };
+  const a = open(store), b = open(store);
+  await Promise.all([a('missionDone()'), b('missionDone()')]);
+  assert.equal(writes, 1);
+  assert.equal(store.record().mission.finished, 1);
+  assert.equal(store.record().crew.won, 1);
+  assert.equal(b('state'), 'start');
+  assert.ok(b('dayFinished() && chosen.won === 1'));
+});

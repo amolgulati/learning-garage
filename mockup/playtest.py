@@ -201,6 +201,17 @@ def play_mission(page, seen, misses):
                 press(page, "#ride")
             settle(page)
             wait(page, "race")
+        elif now["state"] == "smash":
+            remaining = page.evaluate("blobs.filter(id => !controls[id].hidden)")
+            if not remaining:
+                page.wait_for_function("() => state !== 'smash'")
+            elif args.input == "drag":
+                drag_to(page, spot(page, remaining[0]), spot(page, remaining[3]))
+            elif args.input == "keys":
+                page.keyboard.press("Space")
+            else:
+                press(page, "#" + remaining[0])
+            settle(page)
         elif now["state"] in QUESTIONS and now["ready"] and now["steps"] != answered:
             if not plans or len(plans) <= turns:
                 plans.append(plan)
@@ -212,7 +223,10 @@ def play_mission(page, seen, misses):
                 throw(page, target)
             else:
                 answer = plan["answer"]
-                stomp(page, (answer - 1 if answer % 10 != 1 else answer + 1) if miss else answer)
+                if miss:
+                    answer = page.evaluate("""() => Number(stops.map(id => controls[id]).find(b =>
+                        !b.hidden && Number(b.getAttribute('aria-label')) !== turn.answer).getAttribute('aria-label'))""")
+                stomp(page, answer)
             settle(page)
         else:
             page.wait_for_timeout(25)
@@ -226,10 +240,14 @@ def test_mission(page, url):
     seen = set()
     for day in range(args.days):
         turns, plans = play_mission(page, seen, [0, 1, 0, 2, 0])
-        assert 6 <= turns <= 24, turns
+        assert 4 <= turns <= 30, turns
         subjects = [plan["subject"] for plan in plans]
         assert all(a != b for a, b in zip(subjects, subjects[1:])), subjects
+        page.evaluate("saving")
         saved = page.evaluate("JSON.parse(localStorage.getItem(saveKey))")
+        assert page.evaluate("validBackup(JSON.parse(localStorage.getItem(saveKey)))")
+        assert saved["crew"] == page.evaluate("chosen")
+        assert 0 <= saved["log"][-1]["right"] <= saved["log"][-1]["counted"] <= turns
         assert saved["mission"]["finished"] == 1 and saved["log"][-1]["turns"] == turns
         assert page.evaluate("dayFinished() && controls.mainAction.ariaLabel || controls.mainAction.getAttribute('aria-label')") == "Garage"
         assert page.evaluate("chosen.won") == min(day + 1, 8), "Each mission unlocks one prize"
@@ -239,18 +257,119 @@ def test_mission(page, url):
         assert page.evaluate("dayFinished()"), "Reloading forgot today's mission"
         assert page.evaluate("JSON.stringify(progress.learner)") == json.dumps(
             saved["learner"], separators=(",", ":"), ensure_ascii=False)
-        print(f"Day {day + 1}: {turns} turns in {saved['log'][-1]['seconds']} game seconds, reading step {saved['learner']['reading']['level'] + 1},"
+        print(f"Day {day + 1}: {turns} turns in {saved['log'][-1]['seconds']:.0f} game seconds, reading step {saved['learner']['reading']['level'] + 1},"
               f" math step {saved['learner']['math']['level'] + 1}", flush=True)
-        # Wind the saved days back, so the next load is tomorrow.
-        page.evaluate("""() => {
-            const save = JSON.parse(localStorage.getItem(saveKey));
-            save.mission.day--; save.learner.day--; save.log.forEach(x => x.day--);
-            localStorage.setItem(saveKey, JSON.stringify(save));
-        }""")
+        # Move the game clock forward together with the learner's daily checks.
+        assert page.evaluate("() => { progress.ahead++; return saveProgress(); }")
         page.reload()
         wait(page, "start")
         assert not page.evaluate("dayFinished()"), "A new day should have a new mission"
     print("PASS mission.", len(seen), "kinds of step")
+
+
+def check_saving(page, url):
+    def reopen():
+        page.evaluate("saving")
+        page.reload()
+        wait(page, "start")
+
+    # An existing collection is copied once and left intact for the earlier edition.
+    old = {"won": 1, "racer": "rex", "ride": "truck"}
+    page.evaluate("crew => localStorage.setItem(ridesKey, JSON.stringify(crew))", old)
+    reopen()
+    assert page.evaluate("saving")
+    assert page.evaluate("JSON.parse(localStorage.getItem(saveKey)).crew") == old
+    assert page.evaluate("JSON.parse(localStorage.getItem(ridesKey))") == old
+    page.evaluate("""() => {
+        Object.assign(progress.mission, {turns: 3, seconds: 290, subject: 'math'});
+        learner.override('math', 'count-5');
+    }""")
+    press(page, "#mainAction")
+    wait(page, "question")
+    plan = page.evaluate("currentPlan")
+    press(page, "#clue")
+    wait(page, "recount", "modelCount")
+    reopen()
+    press(page, "#mainAction")
+    wait(page, "question")
+    assert page.evaluate("currentPlan") == plan
+    assert page.evaluate("missionLast && turn.result.help && !turn.result.first")
+    stomp(page, plan["answer"])
+    wait(page, "ready")
+    assert page.evaluate("progress.log.at(-1).right === 0 && progress.mission.launch")
+    reopen()
+    press(page, "#mainAction")
+    wait(page, "ready")
+    assert page.evaluate("missionLast && progress.mission.turns === 4 && !currentPlan")
+
+    # Leave one tab at Launch and finish in another. The first tab follows the save.
+    other = page.context.new_page()
+    try:
+        prepare(other)
+        other.goto(url)
+        wait(other, "start")
+        press(other, "#mainAction")
+        wait(other, "ready")
+        other.evaluate("""() => {
+            const tomorrow = today() + 1;
+            today = () => tomorrow;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        assert other.evaluate("progress.mission.day === today() - 1")
+        other.evaluate("missionDone()")
+        wait(other, "mystery")
+        assert other.evaluate("""() => {
+            const data = JSON.parse(localStorage.getItem(saveKey));
+            return data.mission.day === today() - 1 && data.mission.finished === 1
+                && !data.mission.launch && data.crew.won === 2;
+        }""")
+        page.wait_for_function("() => state === 'start'", polling=50)
+        assert page.evaluate("dayFinished() && chosen.won === 2")
+        press(other, "#home")
+        wait(other, "start")
+        assert other.evaluate("!dayFinished() && progress.mission.day === today()")
+        other.evaluate("saving")
+    finally:
+        other.close()
+    page.bring_to_front()
+    reopen()
+    assert page.evaluate("chosen.won === 2")
+    assert page.evaluate("JSON.parse(localStorage.getItem(ridesKey))") == old
+    page.evaluate("""() => {
+        progress.mission.finished = progress.mission.allowed;
+        enter('start');
+        const tomorrow = progress.mission.day + 1;
+        today = () => tomorrow;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    assert page.locator("#mainAction").get_attribute("aria-label") == "Play"
+
+    # A normal garage write fails. Refusing a replacement must keep the live choice.
+    page.evaluate("""() => {
+        window.write = Storage.prototype.setItem;
+        Storage.prototype.setItem = () => { throw Error('Full'); };
+        chooseItem('hero');
+    }""")
+    assert not page.evaluate("saving")
+    page.evaluate("showReport()")
+    warning = page.get_by_text("Keep a backup", exact=False)
+    warning.wait_for()
+    assert "first mission" not in page.locator("#report").inner_text()
+    assert "0 of 1 question" in page.locator("#report").inner_text()
+    proposed = json.loads(page.locator("#report textarea").input_value())
+    proposed["minutes"] = 8
+    page.locator("#report textarea").fill(json.dumps(proposed))
+    page.get_by_role("button", name="Restore from this text").click()
+    page.get_by_role("button", name="Replace it").click()
+    page.get_by_text("Backup not restored.", exact=False).wait_for()
+    assert page.evaluate("progress.minutes === 5 && chosen.racer === 'hero'")
+    assert warning.is_visible()
+    page.evaluate("Storage.prototype.setItem = window.write")
+    page.get_by_label("Mission length").select_option("3")
+    warning.wait_for(state="hidden")
+    assert page.evaluate("JSON.parse(localStorage.getItem(saveKey)).minutes === 3")
+    page.evaluate("closeReport()")
+    print("PASS. Help, Launch, two tabs, overnight, old collection and refused restore.")
 
 
 def test_content(page, url):
@@ -268,6 +387,7 @@ def test_content(page, url):
             for (let i = 0; i < 80; i++) {
                 const plan = tester.next(subject);
                 try {
+                    if (!validPlan(plan)) throw Error('Plan cannot resume');
                     turn = turnFor(plan);
                     turn.layout();
                     for (const row of plan.blocks || []) if (new Set(row).size !== 3) throw Error('blocks ' + row);
@@ -294,10 +414,12 @@ def test_content(page, url):
     for _ in range(2):
         page.reload()
         wait(page, "start")
-        assert page.evaluate("!dayFinished() && (saveProgress(), progress.ahead === 401)")
+        assert page.evaluate("!dayFinished() && progress.ahead === 401")
+        assert page.evaluate("saveProgress()")
     page.evaluate("localStorage.clear()")
     page.reload()
     wait(page, "start")
+    check_saving(page, url)
     # The grown-up page: a short press does nothing, a long one asks a question.
     x, y = spot(page, "grownups")
     page.mouse.move(x, y)
@@ -317,6 +439,7 @@ def test_content(page, url):
     assert page.evaluate("report.scrollWidth <= report.clientWidth")
     page.locator("#report select").first.select_option("blends")
     page.get_by_role("button", name="Set").first.click()
+    page.get_by_text("Reading level changed.", exact=True).wait_for()
     assert page.evaluate("learner.save().reading.level") == 5
     backup = page.locator("#report textarea").input_value()
     page.evaluate("localStorage.clear()")
@@ -327,11 +450,15 @@ def test_content(page, url):
     a, b = map(int, re.findall(r"\d+", page.locator("#report p").first.text_content()))
     page.fill("#report input", str(a * b))
     page.keyboard.press("Enter")
-    for text, level in (("not a backup", 1), (backup, 5)):
+    for text, level in (("not a backup", 1), ('{"version":1,"learner":{"version":1}}', 1), (backup, 5)):
         page.locator("#report textarea").fill(text)
         page.get_by_role("button", name="Restore from this text").click()
         if level == 5:
             page.get_by_role("button", name="Replace it").click()
+            page.get_by_text("Backup restored.", exact=True).wait_for()
+            assert page.evaluate("chosen.won === 2")
+        else:
+            assert not page.locator("#confirm").count()
         assert page.evaluate("learner.save().reading.level") == level, text[:20]
     page.get_by_role("button", name="Back to the game").last.click()
     wait(page, "start")
@@ -376,7 +503,7 @@ def test_recovery(page, url):
 
     def begin(plan):
         """Start one chosen turn, as the mission would."""
-        page.evaluate("plan => { missionLast = false; currentPlan = plan; turnStarted = clock(); begin(turnFor(plan)); }", plan)
+        page.evaluate("plan => { missionLast = false; currentPlan = plan; begin(turnFor(plan)); }", plan)
 
     KEPT = """[turn?.word, turn?.space, turn?.row, turn?.misses, turn?.step, turn?.result, typeof position === 'number' && position,
                currentPlan, progress.mission.turns, entryClip]"""

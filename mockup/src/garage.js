@@ -32,24 +32,10 @@ function isOpen(item, won = chosen.won) {
 }
 
 const ridesKey = 'garage.rides.1';
-let canSaveRides = true;
-const chosen = loadRides();
+let chosen;
 
-function loadRides() {
+function crewFrom(saved) {
   const result = { won: 0, racer: 'hero', ride: 'truck' };
-  let raw, saved;
-  try {
-    raw = localStorage.getItem(ridesKey);
-  } catch {
-    // If we cannot read an existing collection, don't overwrite it.
-    canSaveRides = false;
-    return result;
-  }
-  try {
-    saved = JSON.parse(raw);
-  } catch {
-    return result;
-  }
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return result;
   if (typeof saved.won === 'number') {
     result.won = Math.max(0, Math.min(collection.length - 2, Math.round(saved.won)));
@@ -60,19 +46,11 @@ function loadRides() {
   }
   return result;
 }
-function saveRides() {
-  if (!canSaveRides) return;
-  try {
-    localStorage.setItem(ridesKey, JSON.stringify(chosen));
-  } catch {
-    canSaveRides = false;
-  }
-}
 function chooseItem(id) {
   const item = selected(id);
   if (!isOpen(item) || chosen[itemKind(item)] === id) return false;
   chosen[itemKind(item)] = id;
-  saveRides();
+  saveProgress();
   return true;
 }
 function earnItem() {
@@ -80,7 +58,6 @@ function earnItem() {
   if (!item) return;
   chosen.won++;
   chosen[itemKind(item)] = item.id;
-  saveRides();
   return item;
 }
 

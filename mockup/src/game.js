@@ -54,6 +54,9 @@ function resize() {
 }
 const buttons = { start: 'Play', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
+  // An automatic hint offer belongs to the same wait for an answer.
+  if (next !== 'offer' && clip !== 'bulb') countTime();
+  if (['hint', 'help', 'miss', 'stretch', 'recount', 'guide', 'block'].includes(next)) rememberTurn();
   cancelPointer();
   pending.length = 0;
   state = next;
@@ -82,19 +85,25 @@ function inLesson() {
 }
 // The lesson is spoken, so nothing starts without its voices.
 async function whenReady(action) {
+  const owner = progress;
   enter('warming');
   if ((!audio || Object.keys(clips).length < Object.keys(speech).length) && !(await unlock())) {
-    pause(() => whenReady(action));
+    if (owner === progress) pause(() => whenReady(action));
     return;
   }
-  action();
+  if (owner === progress) action();
 }
 function begin(activity) {
   turn = activity;
   whenReady(() => activity.begin());
 }
-function ready() {
+async function ready() {
+  // A frame can revisit the end of the answer while the save is waiting for another tab.
+  if (!currentPlan) return;
+  const owner = progress;
   turnSolved();
+  await saving;
+  if (progress !== owner) return;
   enter('ready');
   chime([523, 784]);
 }
@@ -112,6 +121,7 @@ function finish() {
 }
 // One large button for any trouble. It never counts as a try or a hint.
 function pause(action) {
+  countTime();
   cancelPointer();
   pending.length = 0;
   onResume = action;
@@ -178,8 +188,10 @@ function activate(id) {
     goHome();
   });
   else if (id === 'mainAction') {
-    if (state === 'start') dayFinished() ? openGarage() : startMission();
-    else if (state === 'end') submit(nextTurn);
+    if (state === 'start') {
+      openDay();
+      dayFinished() ? openGarage() : startMission();
+    } else if (state === 'end') submit(nextTurn);
     else if (state === 'ready') submit(launch);
   } else submit(() => {
     if (!controls[id].hidden && !controls[id].disabled) turn.activate(id);
@@ -309,6 +321,7 @@ window.addEventListener('keyup', (event) => {
 });
 document.addEventListener('visibilitychange', () => {
   blurGame();
+  if (!document.hidden && state === 'start' && openDay()) enter('start');
   if (!audio) return;
   if (document.hidden) audio.suspend();
   else wakeAudio();
@@ -329,7 +342,10 @@ function frame() {
     requestAnimationFrame(frame);
     return;
   }
-  while (pending.length && clock() > pending[0].at) pending.shift().action();
+  while (pending.length && clock() > pending[0].at) {
+    countTime();
+    pending.shift().action();
+  }
   advance(clock() - start);
   const t = Math.max(0, clock() - start);
   // Avoid repainting a still lesson on every display refresh.

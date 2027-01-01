@@ -1,6 +1,6 @@
 // The grown-up page. Plain page elements, so it can scroll, be read aloud and be copied from.
 const report = document.querySelector('#report');
-const stateNames = { learned: 'Got it', learning: 'Almost', 'not yet': 'Not yet', 'not tried': 'Not tried' };
+const stateNames = { skipped: 'Skipped, looked fine', learned: 'Got it', learning: 'Almost', 'not yet': 'Not yet', 'not tried': 'Not tried' };
 
 function make(tag, text, ...children) {
   const el = document.createElement(tag);
@@ -44,6 +44,7 @@ function nextIdea(summary) {
   const all = [...summary.reading, ...summary.math];
   const stuck = all.find((s) => s.current && s.helped.length && s.right / s.tries < 0.7);
   const now = stuck || all.find((s) => s.current && s.tries);
+  if (!now && progress.log.some(x => x.turns)) return 'Keep playing together while the game finds the right level.';
   if (!now) return 'Play a first mission together. The game finds a starting level as it goes.';
   const some = now.helped.slice(-3).map((x) => x.replace(',', ' and ')).join(', ');
   return summary.reading.includes(now)
@@ -56,15 +57,19 @@ function showReport(note = '') {
   const day = progress.mission.day;
   const week = progress.log.filter((x) => x.day > day - 7);
   const sum = (key) => week.reduce((n, x) => n + x[key], 0);
+  const counted = sum('counted');
+  const minutes = Math.max(1, Math.round(sum('seconds') / 60));
   const page = make('article', '', make('h1', 'For grown-ups'));
   const message = make('p', note);
   message.setAttribute('role', 'status');
   page.append(message);
+  if (saveFailed) page.append(make('p', 'This device isn’t letting the game save. Keep a backup before closing.'));
 
   page.append(make('h2', 'Last 7 days'));
   page.append(make('p', week.length
-    ? `${week.length} ${week.length === 1 ? 'day' : 'days'} played, ${Math.max(1, Math.round(sum('seconds') / 60))} minutes of learning. `
-      + `${sum('right')} of ${sum('turns')} turns were right first time with no help.`
+    ? `${week.length} ${week.length === 1 ? 'day' : 'days'} played, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} of play. `
+      + (counted ? `They answered ${sum('right')} of ${counted} ${counted === 1 ? 'question' : 'questions'} correctly on the first try without help. `
+        + 'Demonstrations and same-day repeats are left out.' : 'No independent tries yet.')
     : 'No missions yet this week.'));
   page.append(make('h2', 'Try this next'), make('p', nextIdea(summary)));
 
@@ -93,7 +98,7 @@ function showReport(note = '') {
     }
     page.append(make('p', 'Change the level: ', choice, button('Set', () => {
       learner.override(subject, choice.value);
-      showReport(saved() || `${title} level changed.`);
+      recordChange(`${title} level changed.`);
     })));
   }
 
@@ -101,20 +106,20 @@ function showReport(note = '') {
   const length = make('select');
   length.setAttribute('aria-label', 'Mission length');
   for (const n of [3, 5, 8]) {
-    const option = make('option', `About ${n + 1} to ${n + 2} minutes`);
+    const option = make('option', `About ${n} minutes`);
     option.value = n;
     option.selected = progress.minutes === n;
     length.append(option);
   }
   length.addEventListener('change', () => {
     progress.minutes = Number(length.value);
-    showReport(saved() || 'Mission length changed.');
+    recordChange('Mission length changed.');
   });
   page.append(make('p', 'Length, with free play: ', length));
   page.append(make('p', dayFinished() ? 'Today’s mission is finished.' : 'Today’s mission is ready to play.',
     dayFinished() ? button('Allow one more mission', () => {
       progress.mission.allowed = progress.mission.finished + 1;
-      showReport(saved() || 'One more mission is ready.');
+      recordChange('One more mission is ready.');
     }) : ''));
 
   page.append(make('h2', 'Backup'), make('p', 'Progress stays on this device. Copy this text somewhere safe, or paste a copy here to restore it.'));
@@ -128,14 +133,14 @@ function showReport(note = '') {
     } catch {
       data = null;
     }
-    const backup = createLearner({ bank, spelling, alike, pictures: Object.keys(images), saved: data?.learner });
-    if (data?.version !== 1 || data.learner?.version !== 1) return showReport('That text isn’t a backup. Nothing changed.');
+    if (!validBackup(data)) return showReport('That text isn’t a backup. Nothing changed.');
+    const backup = createLearner({ bank, spelling, alike, pictures: Object.keys(images), saved: data.learner });
     const tried = Object.values(backup.summary()).flat().filter((s) => s.tries).length;
     const lastDay = Array.isArray(data.log) && data.log.at(-1)?.day;
-    if (!confirmOnce(`This backup has ${tried} skills${lastDay ? `, last played ${dayName(lastDay)}` : ''}. It replaces the progress here.`, () => {
-      startProgress(data);
-      showReport(saved() || 'Backup restored.');
-    })) return;
+    confirmOnce(`This backup has ${tried} skills${lastDay ? `, last played ${dayName(lastDay)}` : ''}. It replaces the progress here.`, async () => {
+      const restored = await saveProgress(data);
+      if (!report.hidden) showReport(restored ? 'Backup restored.' : 'Backup not restored. Nothing changed.');
+    });
   })));
   page.append(make('p', 'A right answer shows the word or number was matched in the game. It doesn’t show that the word was read aloud, and it isn’t a school grade.'));
   page.append(make('p', '', button('Back to the game', closeReport)));
@@ -143,8 +148,9 @@ function showReport(note = '') {
   report.hidden = false;
   report.scrollTop = 0;
 
-  function saved() {
-    return saveProgress() ? '' : 'This device isn’t letting the game save. Progress will be lost when it closes.';
+  async function recordChange(message) {
+    const saved = await saveProgress();
+    if (page.isConnected) showReport(saved ? message : '');
   }
   function confirmOnce(question, action) {
     page.querySelector('#confirm')?.remove();
@@ -152,6 +158,5 @@ function showReport(note = '') {
     row.id = 'confirm';
     text.after(row);
     row.querySelector('button').focus();
-    return false;
   }
 }
