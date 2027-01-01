@@ -27,7 +27,9 @@ recorded = {p.stem for p in root.glob("audio/*.mp3")}
 if not spoken or spoken != recorded:
     raise SystemExit(f"Speech files don't match sound.js: {sorted(spoken ^ recorded)}")
 
-code = "\n".join(read(name + ".js") for name in ("art", "arena", "sound", "lesson", "count", "race", "game"))
+code = "\n".join(read(name + ".js") for name in (
+    "art", "arena", "sound", "lesson", "buildWord", "count", "race", "game"
+))
 html = (
     read("shell.html")
     .replace("/* IMAGES */", assets("art/*.webp"))
