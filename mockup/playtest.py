@@ -239,7 +239,7 @@ def test_mission(page, url):
         assert page.evaluate("dayFinished()"), "Reloading forgot today's mission"
         assert page.evaluate("JSON.stringify(progress.learner)") == json.dumps(
             saved["learner"], separators=(",", ":"), ensure_ascii=False)
-        print(f"Day {day + 1}: {turns} turns, reading step {saved['learner']['reading']['level'] + 1},"
+        print(f"Day {day + 1}: {turns} turns in {saved['log'][-1]['seconds']} game seconds, reading step {saved['learner']['reading']['level'] + 1},"
               f" math step {saved['learner']['math']['level'] + 1}", flush=True)
         # Wind the saved days back, so the next load is tomorrow.
         page.evaluate("""() => {
