@@ -749,6 +749,27 @@ def test_recovery(page):
             assert page.evaluate(snapshot) == before, f"{key or 'Tap'} on {selector} did more than restart the sound"
         print("Only woke the sound:", key or ("drag" if drag else "tap"), selector, flush=True)
 
+    def held_key_stays_quiet(interrupt):
+        # Enter is held while the sound is stopped. Another key or a blur must not free it.
+        page.locator("#left").focus()
+        page.evaluate("""() => {
+            window.sound = 'suspended';
+            Object.defineProperty(audio, 'state', {configurable: true, get: () => sound});
+            audio.resume = async () => {};
+        }""")
+        page.keyboard.down("Enter")
+        if interrupt == "blur":
+            page.evaluate("window.dispatchEvent(new Event('blur'))")
+        else:
+            page.keyboard.press(interrupt)
+        page.evaluate("sound = 'running'")
+        page.keyboard.down("Enter")  # A second down without an up is a repeat.
+        page.wait_for_timeout(120)
+        page.keyboard.up("Enter")
+        page.evaluate("delete audio.state; delete audio.resume")
+        assert page.evaluate("['ask', 'offer'].includes(state) && !retry"), f"Held Enter escaped after {interrupt}"
+        print("Held Enter stayed quiet after", interrupt, flush=True)
+
     def wake_for_real(selector):
         # The same press with a context that really suspends and resumes.
         before = page.evaluate("[state === 'offer' ? 'ask' : state, retry, mistakes]")
@@ -767,6 +788,8 @@ def test_recovery(page):
     only_wakes("#left", key="Enter")
     only_wakes("#left", drag=90)
     wake_for_real("#left")
+    held_key_stays_quiet("ArrowRight")
+    held_key_stays_quiet("blur")
     tap("#left" if page.evaluate("choices.left") == "sock" else "#right")
     stop_clock("throwing", "[retry, guideAfterModel, choices.left]", "ask")
     assert page.evaluate("!retry && !guideAfterModel")

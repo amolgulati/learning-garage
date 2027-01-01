@@ -248,7 +248,7 @@ canvas.addEventListener('lostpointercapture', (event) => {
 });
 function blurGame() {
   fingers.clear();
-  wakingKey = '';
+  wakingKeys.clear();
   cancelPointer();
   pending.length = 0;
 }
@@ -262,11 +262,12 @@ for (const [id, el] of Object.entries(controls)) {
     activate(id);
   });
 }
-let wakingKey = '';
+const wakingKeys = new Set();
 window.addEventListener('keydown', (event) => {
-  const acts = event.key === 'Enter' || event.key === ' ' || inLesson() && turn.keys?.(event.key);
-  if (onlyWakes() && acts) wakingKey = event.key;
-  if (wakingKey === event.key) return event.preventDefault();
+  const presses = event.key === 'Enter' || event.key === ' ';
+  if (onlyWakes() && (presses || inLesson() && turn.keys?.(event.key))) wakingKeys.add(event.key);
+  // Holding a key never presses a button again, whatever happened since it went down.
+  if (wakingKeys.has(event.key) || (presses && event.repeat)) return event.preventDefault();
   if (event.altKey || event.ctrlKey || event.metaKey || !inLesson() || onResume) return;
   const action = turn.keys?.(event.key);
   if (!action) return;
@@ -275,10 +276,8 @@ window.addEventListener('keydown', (event) => {
   if (!event.repeat && !fingers.size) submit(action);
 });
 window.addEventListener('keyup', (event) => {
-  if (wakingKey !== event.key) return;
   // Buttons act on Space when it lifts.
-  event.preventDefault();
-  wakingKey = '';
+  if (wakingKeys.delete(event.key)) event.preventDefault();
 });
 document.addEventListener('visibilitychange', () => {
   blurGame();
