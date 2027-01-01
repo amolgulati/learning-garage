@@ -33,10 +33,12 @@ function askGrownUp() {
   answer.focus();
 }
 function closeReport() {
+  cancelRestore?.();
   report.hidden = true;
   report.replaceChildren();
   goHome();
 }
+window.addEventListener('pagehide', () => cancelRestore?.());
 const dayName = (day) => new Date((day - progress.ahead) * 864e5).toLocaleDateString(undefined,
   { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -138,8 +140,15 @@ function showReport(note = '') {
     const tried = Object.values(backup.summary()).flat().filter((s) => s.tries).length;
     const lastDay = Array.isArray(data.log) && data.log.at(-1)?.day;
     confirmOnce(`This backup has ${tried} skills${lastDay ? `, last played ${dayName(lastDay)}` : ''}. It replaces the progress here.`, async () => {
+      const owner = progress, { revision } = progress;
       const restored = await saveProgress(data);
-      if (!report.hidden) showReport(restored ? 'Backup restored.' : 'Backup not restored. Nothing changed.');
+      if (report.hidden) return;
+      if (restored) return showReport('Backup restored.');
+      // A save that cancelled this restore may still be waiting for its own lock.
+      await saving;
+      if (report.hidden || progress !== owner) return;
+      if (revision !== progress.revision) showReport('Backup not restored. Newer progress was saved. Try again.');
+      else showReport('Backup not restored. Nothing changed.');
     });
   })));
   page.append(make('p', 'A right answer shows the word or number was matched in the game. It doesn’t show that the word was read aloud, and it isn’t a school grade.'));
