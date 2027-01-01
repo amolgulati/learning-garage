@@ -36,8 +36,13 @@
   const button = document.querySelector('button');
   const service = navigator.serviceWorker;
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  // Not reload(): the game answers only the folder address, not index.html.
-  const open = () => location.replace('./');
+  // The game answers only the folder address, not index.html. When already there,
+  // reload: WebKit answers a plain visit to the same address from its cache, which
+  // can show this page again after a first try that failed.
+  const open = () => {
+    if (location.href === new URL('./', location).href) location.reload();
+    else location.replace('./');
+  };
   button.onclick = open;
   async function install() {
     if (!service || !window.isSecureContext) throw Error();

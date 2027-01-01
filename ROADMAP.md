@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state: the daily mission.** Milestones 1 to 6 are built, with the collection from 7, and a grown-up page with a text backup from 9. The [playtest guide](mockup/PLAYTEST.md) says how to try it. The owner approved free hosting on GitHub Pages on January 1, 2027. The live copy is `docs/`, built by `mockup/publish.py`.
+**Current state: the daily mission.** Milestones 1 to 6 are built, with the collection from 7, and a grown-up page with a text backup from 9. The [playtest guide](mockup/PLAYTEST.md) says how to try it. The owner approved free hosting on GitHub Pages on January 1, 2027. `mockup/publish.py` builds the copy for it in `docs/`.
 
 | Still to do | Why it matters |
 | --- | --- |

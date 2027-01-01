@@ -130,7 +130,8 @@ function showReport(note = '') {
   page.append(make('h2', 'Backup'), make('p', 'Progress stays on this device. Copy this text somewhere safe, or paste a copy here to restore it.'));
   const text = make('textarea');
   text.setAttribute('aria-label', 'Progress backup');
-  text.value = JSON.stringify({ ...progress, edition, learner: learner.save() });
+  // This copy can't read all of a newer save. Hand over the original.
+  text.value = newerSave || JSON.stringify({ ...progress, edition, learner: learner.save() });
   page.append(text, make('p', '', button('Select the text', () => text.select()), button('Restore from this text', () => {
     let data;
     try {

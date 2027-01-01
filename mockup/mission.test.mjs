@@ -307,6 +307,7 @@ test('an older copy left open reloads and never writes over a newer save', async
   assert.ok(late('saveFailed'));
   assert.equal(store.getItem('garage.learning.1'), kept);
   // Saves from before editions were recorded still open.
+  assert.equal(late('newerSave'), kept);
   assert.ok(newer('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
   assert.ok(!late('validBackup(JSON.parse(localStorage.getItem(saveKey)))'), 'A newer backup is refused');
   const { edition, ...before } = store.record();

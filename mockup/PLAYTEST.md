@@ -14,7 +14,7 @@ The helper binds only to this device and only returns four fixed setup resources
 
 ## Play from the website
 
-The address is <https://amolgulati.github.io/learning-garage/>. Nothing needs to be installed first, and it works offline after the first visit.
+Once `docs/` is live, the address is <https://amolgulati.github.io/learning-garage/>. Nothing needs to be installed first, and it works offline after the first visit.
 
 1. On iPad, open the address in Safari and wait for **Ready to play**.
 2. Use Share → **Add to Home Screen**, and leave **Open as Web App** on if it is shown.
@@ -24,7 +24,7 @@ To bring progress from an earlier copy, open the grown-up page there and copy th
 
 GitHub delivers the files and, like any web host, can log a visitor's address. The game itself sends nothing. Saves are kept under the web address `amolgulati.github.io`, which any other site published there would share.
 
-`python3 publish.py` rebuilds `docs/`. Merging that folder to `main` changes the live game, so do it only for an approved release. Other changes on `main` don't reach players. A new version downloads in the background when the game is opened online. It plays from a later opening, once the download has finished and passed its check, usually the next one. Progress stays. Each save records the edition that wrote it, so an older copy left open reloads and never writes over a newer save. A damaged download is thrown away and the old version keeps working.
+`python3 publish.py` rebuilds `docs/`. Merging that folder to `main` changes the live game, so do it only for an approved release. Other changes on `main` don't reach players. A new version downloads in the background when the game is opened online. It plays from a later opening, once the download has finished and passed its check, usually the next one. Progress stays as long as the browser keeps its storage. Each save records the edition that wrote it, so an older copy left open reloads and never writes over a newer save. A damaged download is thrown away and the old version keeps working.
 
 ## A first mission
 

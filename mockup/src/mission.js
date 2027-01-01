@@ -6,7 +6,7 @@ const standing = ['carrier', 'wheel', 'duck', 'frog', 'crab', 'fish', 'chick', '
 
 let learner, progress, missionLast = false, currentPlan = null;
 let scenes = [], sceneIndex = 0, afterScenes, levelName = '';
-let lastRead, saveFailed = false, saving = Promise.resolve();
+let lastRead, newerSave = null, saveFailed = false, saving = Promise.resolve();
 let cancelRestore, lockTimedOut = false;
 let timedFrom = null, ending = false;
 
@@ -95,7 +95,8 @@ function loadProgress() {
   try {
     const raw = localStorage.getItem(saveKey);
     saved = JSON.parse(raw);
-    if (raw !== null && (saved?.version !== 1 || fromNewer(saved))) throw Error('Unknown save format');
+    newerSave = fromNewer(saved) ? raw : null;
+    if (raw !== null && (saved?.version !== 1 || newerSave)) throw Error('Unknown save format');
     if (!saved?.crew) {
       const old = localStorage.getItem(ridesKey);
       try { oldCrew = JSON.parse(old); } catch { /* Leave a damaged older collection untouched. */ }

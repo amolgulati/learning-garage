@@ -11,8 +11,11 @@ edition. Fix forward, because an older game won't write over a newer save.
 from hashlib import sha256
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
+
+from edition import EDITION
 
 root = Path(__file__).resolve().parent
 site = root.parent / "docs"
@@ -31,6 +34,12 @@ def swap(text, old, new):
         raise SystemExit(f"Expected exactly one {old!r}")
     return text.replace(old, new)
 
+
+published = site / "worker.js"
+if published.exists():
+    found = re.search(r"const edition = (\d+);", published.read_text(encoding="utf8"))
+    if found and int(found[1]) > int(EDITION):
+        raise SystemExit(f"docs/ already holds edition {found[1]}. Never publish a lower one.")
 
 subprocess.run([sys.executable, str(root / "build.py")], check=True)
 game = (root / "Showdown.html").read_text(encoding="utf8")

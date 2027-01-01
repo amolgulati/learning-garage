@@ -92,7 +92,14 @@ def update(page, outcome):
         page.wait_for_timeout(100)
     else:
         raise AssertionError(f"The new worker was never {outcome}")
-    page.wait_for_timeout(300)
+    # The worker reports just before it finishes. Wait for the browser to agree.
+    for _ in range(300):
+        if page.evaluate("async () => { const r = await navigator.serviceWorker.getRegistration();"
+                         " return !r.installing && !r.waiting && r.active.state === 'activated'; }"):
+            break
+        page.wait_for_timeout(100)
+    else:
+        raise AssertionError("The new worker never settled")
     reopen(page)
 
 
@@ -164,11 +171,13 @@ with TemporaryDirectory(prefix="garage-site-") as profile, sync_playwright() as 
         kept()
         # The tab left open from before must not write over the newer save.
         assert not older.title().startswith("Next edition")
-        assert page.evaluate("saveProgress()")
+        assert page.evaluate("() => { progress.minutes = 8; return saveProgress(); }")
+        newer = page.evaluate("localStorage.getItem(saveKey)")
         older.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
         older.wait_for_function("() => document.title.startsWith('Next edition')")
         started(older)
         older.close()
+        assert page.evaluate("localStorage.getItem(saveKey)") == newer
         reopen(page)
         kept()
         # A damaged release must leave the working game in place.
