@@ -415,8 +415,10 @@ test('a long record never rests a step during a good run', () => {
     skill.tries = Array.from({ length: 26 }, (_, i) => ({ day: 9, key: keys[i % keys.length], ok: i > 20 || i % 3 === 0 }));
     Object.assign(skill, { shown: 1, total: 26, right: 12, rested });
     const learner = on(subject, '', old, 10);
-    for (let i = 0; i < 12; i++) learner.report(learner.next(subject), right);
-    assert.equal(learner.save()[subject].skills[id].rest, 0, id);
-    assert.ok(learner.save()[subject].skills[id].passed || learner.summary()[subject].find((s) => s.id === id).current, id);
+    const from = level(learner, subject);
+    for (let i = 0; i < 12; i++) {
+      learner.report(learner.next(subject), right);
+      assert.ok(level(learner, subject) >= from, id);
+    }
   }
 });
