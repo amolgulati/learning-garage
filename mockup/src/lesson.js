@@ -401,6 +401,11 @@ function drawLetter(letters, x, y, scale) {
   c.restore();
 }
 // Which sound is being spoken. Each time is when that sound starts in the stretched clip.
+// When each letter lights. Short sounds such as b and p still stay lit long enough to see.
+function lightTimes(word) {
+  let last = -0.2;
+  return marks[word].map((at) => (last = Math.max(at, last + 0.2)));
+}
 function blendIndex(t, times) {
   return times.filter((at) => t >= at).length - 1;
 }
@@ -408,7 +413,7 @@ function lesson(t) {
   background();
   rect(0, 0, W, H, gradient(0, H, '#6fc7ffef', '#c4efffeb', '#16296036'));
   const { sounds, word, targets } = turn;
-  const n = sounds.length, times = marks[word];
+  const n = sounds.length, times = lightTimes(word);
   const y = H * 0.221,
     s = Math.min(1.145, H / 751),
     size = (n === 3 ? 257 : 206) * s;
