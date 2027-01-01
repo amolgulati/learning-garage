@@ -52,7 +52,7 @@ function numberStory({ type, a, b, total, answer, hidden = false, thing = 'carri
     // Speak the number sentence one part at a time.
     sentence() {
       const join = type === 'take' ? 'takeAway' : 'plus';
-      if (type === 'count') return [numberNames[a]];
+      if (type === 'count') return [numberNames[a], 'gotNumber'];
       return [numberNames[a], join, numberNames[b], 'equals', numberNames[type === 'ten' ? 10 : answer]];
     },
     say(index, next) {

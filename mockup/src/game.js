@@ -100,7 +100,11 @@ function ready() {
 }
 function launch() {
   if (missionLast) showdown();
-  else startRace(true);
+  else {
+    startRace(true);
+    // A little cheering from the robot, but not every time.
+    if (progress.mission.turns % 3 === 2) speak('keepGoing');
+  }
 }
 // An ordinary stunt is over. The mission carries on by itself.
 function finish() {
