@@ -74,8 +74,7 @@ function validLine(x) {
 function validBackup(data) {
   const m = data?.mission, crew = data?.crew;
   if (data?.version !== 1 || !whole(data.revision, Number.MAX_SAFE_INTEGER) || !whole(data.ahead)
-    || ![3, 5, 8].includes(data.minutes) || !crew || !whole(crew.won, collection.length - 2)
-    || ['racer', 'ride'].some(k => crewFrom(crew)[k] !== crew[k])) return false;
+    || ![3, 5, 8].includes(data.minutes) || !validCrew(crew)) return false;
   if (!m || !whole(m.day) || !m.day || data.ahead > m.day || !whole(m.turns, 100) || !seconds(m.seconds)
     || !whole(m.allowed, 99) || !m.allowed || !whole(m.finished, m.allowed)
     || !['reading', 'math'].includes(m.subject) || !Number.isFinite(m.left) || m.left < 0 || m.left > 1
@@ -110,6 +109,7 @@ function loadProgress() {
 function startProgress(saved, oldCrew) {
   const m = saved?.mission || {};
   const log = Array.isArray(saved?.log) ? saved.log : [];
+  const previous = chosen;
   chosen = crewFrom(saved?.crew ?? oldCrew);
   progress = {
     version: 1, revision: whole(saved?.revision, Number.MAX_SAFE_INTEGER) ? saved.revision : 0,
@@ -134,6 +134,7 @@ function startProgress(saved, oldCrew) {
     if (!mission.launch && validPending(m.pending, mission)) mission.pending = m.pending;
   }
   openDay(true);
+  if (previous && previous.place !== chosen.place) paintArena();
 }
 
 const dayFinished = () => progress.mission.finished >= progress.mission.allowed;
@@ -270,8 +271,8 @@ function turnsLeft() {
   const { turns, seconds } = progress.mission;
   // Reserve the showdown introduction, counts, flight, prize and closing scenes.
   // Allow eight seconds to play with the slime, with no limit on actual play.
-  const prize = collection[chosen.won + 2];
-  const reveal = prize ? lengths[prize.side ? 'whatRide' : 'whoJoins'] + Math.max(2.4, lengths[prize.id] + 0.4) : 0;
+  const prize = nextPrize();
+  const reveal = lengths[prize.prompt] + revealTime(lengths[prize.clip]);
   const scenes = ['showdown', 'gooLast', 'gooBye', 'saved', 'allDone'];
   const closing = scenes.reduce((sum, clip) => sum + lengths[clip] + 0.25, 0);
   const launch = ['pump', ...powerUp.counts, 'pull'].reduce((sum, clip) => sum + lengths[clip], 6.57);

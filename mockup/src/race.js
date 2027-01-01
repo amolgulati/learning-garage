@@ -80,7 +80,7 @@ function ramp() {
   c.quadraticCurveTo(715, 0, 940, -144);
   c.lineTo(940, 0);
   c.closePath();
-  c.fillStyle = gradient(-145, 145, '#ea4c12', '#ffad1b', '#eb450a');
+  c.fillStyle = gradient(-145, 145, ...hereNow().ramp);
   c.fill();
   c.save();
   c.clip();
@@ -168,12 +168,13 @@ function confetti(t) {
   }
 }
 function track(camera) {
+  const { rail, lane } = hereNow();
   // Guardrail, lane markers and track slime move at different depths.
   for (let i = -2; i < 15; i++) {
     const dx = i * 240 + camera * 0.49;
     rect(dx, -72, 240, 25, navy);
-    rect(dx, -72, 232, 16, i % 2 ? '#ff7636' : '#e9faff', 4);
-    rect(240 * i, 45, 159, 14, '#ffe269', 5);
+    rect(dx, -72, 232, 16, rail[i & 1 ? 0 : 1], 4);
+    rect(240 * i, 45, 159, 14, lane, 5);
     if (i % 3 === 1) puddle(i * 240, 7, 224, 48);
   }
 }
