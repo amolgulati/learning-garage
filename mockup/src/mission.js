@@ -73,7 +73,7 @@ function validLine(x) {
 }
 function validBackup(data) {
   const m = data?.mission, crew = data?.crew;
-  if (data?.version !== 1 || !whole(data.revision, Number.MAX_SAFE_INTEGER) || !whole(data.ahead)
+  if (data?.version !== 1 || fromNewer(data) || !whole(data.revision, Number.MAX_SAFE_INTEGER) || !whole(data.ahead)
     || ![3, 5, 8].includes(data.minutes) || !validCrew(crew)) return false;
   if (!m || !whole(m.day) || !m.day || data.ahead > m.day || !whole(m.turns, 100) || !seconds(m.seconds)
     || !whole(m.allowed, 99) || !m.allowed || !whole(m.finished, m.allowed)
@@ -86,12 +86,16 @@ function validBackup(data) {
     && createLearner.valid(data.learner) && data.learner.day === m.day;
 }
 
+// An older copy can still be open after an update. It may not know every prize or
+// reading step in a newer save, so it must never write over one.
+const fromNewer = saved => Number.isFinite(saved?.edition) && saved.edition > edition;
+
 function loadProgress() {
   let saved, oldCrew;
   try {
     const raw = localStorage.getItem(saveKey);
     saved = JSON.parse(raw);
-    if (raw !== null && saved?.version !== 1) throw Error('Unknown save format');
+    if (raw !== null && (saved?.version !== 1 || fromNewer(saved))) throw Error('Unknown save format');
     if (!saved?.crew) {
       const old = localStorage.getItem(ridesKey);
       try { oldCrew = JSON.parse(old); } catch { /* Leave a damaged older collection untouched. */ }
@@ -163,6 +167,10 @@ function syncProgress() {
   const raw = localStorage.getItem(saveKey);
   if (raw === lastRead) return;
   const saved = JSON.parse(raw);
+  if (fromNewer(saved)) {
+    window.location?.reload(); // The installed game is newer than this tab.
+    throw Error('Newer save');
+  }
   if (raw !== null && (saved?.version !== 1 || (saved.revision ?? 0) < progress.revision)) throw Error('Unrecognized save');
   lastRead = raw;
   timedFrom = null;
@@ -190,7 +198,7 @@ function saveProgress(replacement = null) {
       queueMicrotask(checkStorage);
       return false;
     }
-    const record = { ...(replacement || progress), revision: progress.revision + 1 };
+    const record = { ...(replacement || progress), edition, revision: progress.revision + 1 };
     const raw = JSON.stringify(record);
     localStorage.setItem(saveKey, raw);
     lastRead = raw;

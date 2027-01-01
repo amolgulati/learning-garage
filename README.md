@@ -8,9 +8,9 @@ Dr. Goo's machine is covering the stadium in slime. The player reads words and s
 
 **It is kind.** No timers, lost lives or streaks. A player who needs help earns the same stunt and the same prize, and a grown-up page shows honestly what was done alone.
 
-**It is private.** Everything runs on the device, with no accounts or analytics. The website only delivers the game and its updates. Progress never leaves the device.
+**It is private.** Everything runs on the device, with no accounts or analytics. The website only delivers the game and its updates. The game never sends progress anywhere.
 
-Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). `python3 mockup/publish.py` builds the website copy in `docs/`, which GitHub Pages serves at <https://amolgulati.github.io/learning-garage/>.
+Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). `python3 mockup/publish.py` builds the website copy in `docs/`, for GitHub Pages at <https://amolgulati.github.io/learning-garage/>.
 
 The goal is to help an early reader use a familiar skill in a new situation, from sounding out a new word to solving an addition story with real toys.
 

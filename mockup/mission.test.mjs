@@ -11,7 +11,7 @@ const images = Object.fromEntries(readdirSync(new URL('art/', import.meta.url)).
 const files = ['bank', 'learner', 'lesson', 'buildWord', 'sentence', 'count', 'garage', 'race', 'showdown', 'mission', 'report', 'smash'];
 const source = files.map(file => read('src/' + file + '.js')).join('\n');
 const game = read('src/game.js');
-const load = new Function('globalThis', 'document', 'window', 'localStorage', 'lengths', 'marks', 'images', 'Math', `
+const load = new Function('globalThis', 'document', 'window', 'localStorage', 'edition', 'lengths', 'marks', 'images', 'Math', `
   const audio = {currentTime: 0}, clips = {}, speech = {}, H = 800;
   const matchMedia = () => ({matches:false});
   let voice, day = 100;
@@ -36,7 +36,7 @@ function storage() {
     record: () => JSON.parse(data.get('garage.learning.1')),
   };
 }
-function open(store, seed = 7) {
+function open(store, seed = 7, { edition = 11, reload } = {}) {
   const button = id => ({ id, hidden: true, style: {}, setAttribute() {}, before() {}, replaceChildren() {} });
   const buttons = [...read('src/shell.html').matchAll(/<button id="(.*?)"/g)].map(m => button(m[1]));
   const document = {
@@ -45,8 +45,8 @@ function open(store, seed = 7) {
   };
   const math = Object.create(Math);
   math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
-  const window = { addEventListener(name, action) { this[name] = action; } };
-  return load({navigator: {locks: store.locks}}, document, window, store, lengths, marks, images, math);
+  const window = { location: { reload }, addEventListener(name, action) { this[name] = action; } };
+  return load({navigator: {locks: store.locks}}, document, window, store, edition, lengths, marks, images, math);
 }
 
 // Delay each answer from the time its buttons appear. Let every scene play.
@@ -283,6 +283,39 @@ test('an unreadable record is never overwritten, and a stale tab yields before w
     await tab('missionDone()');
     assert.equal(store.getItem('garage.learning.1'), raw);
   }
+});
+
+test('an older copy left open reloads and never writes over a newer save', async () => {
+  const store = storage();
+  let reloads = 0;
+  const old = open(store, 7, { edition: 11, reload() { reloads++; } });
+  await old('saveProgress()');
+  const newer = open(store, 8, { edition: 12 });
+  newer('progress.crew.won = 9');
+  assert.equal(await newer('saveProgress()'), true);
+  const kept = store.getItem('garage.learning.1');
+  assert.equal(store.record().edition, 12);
+  assert.equal(await old("progress.minutes = 8, saveProgress()"), false);
+  old('checkStorage()');
+  assert.ok(reloads > 0);
+  assert.equal(await old('missionDone(), saving'), false);
+  assert.equal(store.getItem('garage.learning.1'), kept);
+  // An older file opened afterwards can play, but leaves the record alone.
+  const late = open(store, 9, { edition: 11, reload() { assert.fail('Reload loop'); } });
+  late('checkStorage()');
+  await late('missionDone()');
+  assert.ok(late('saveFailed'));
+  assert.equal(store.getItem('garage.learning.1'), kept);
+  // Saves from before editions were recorded still open.
+  assert.ok(newer('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
+  assert.ok(!late('validBackup(JSON.parse(localStorage.getItem(saveKey)))'), 'A newer backup is refused');
+  const { edition, ...before } = store.record();
+  store.setItem('garage.learning.1', JSON.stringify(before));
+  const next = open(store);
+  assert.equal(next('chosen.won'), 9);
+  assert.ok(next('validBackup(JSON.parse(localStorage.getItem(saveKey)))'));
+  assert.equal(await next('saveProgress()'), true);
+  assert.equal(store.record().edition, 11);
 });
 
 test('a hint and each miss survive reopening, including later blocks', () => {

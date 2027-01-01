@@ -4,13 +4,13 @@
 
 Changing docs/ on main changes the live game, so run this only for a release the
 owner has approved. The address, storage key and worker name must stay the same
-between releases: saved progress belongs to the address.
+between releases: saved progress belongs to the address. Never go back to a lower
+edition. Fix forward, because an older game won't write over a newer save.
 """
 
 from hashlib import sha256
 from pathlib import Path
 import json
-import shutil
 import subprocess
 import sys
 
@@ -40,11 +40,17 @@ worker = (root / "offline/worker.js").read_text(encoding="utf8")
 worker = swap(worker, "BUILD_DIGEST", sha256(game.encode()).hexdigest())
 worker = swap(worker, "GAME_DOCUMENT", json.dumps(game))
 
-shutil.rmtree(site, ignore_errors=True)
-site.mkdir()
-(site / ".nojekyll").touch()  # Serve the files exactly as they are.
-(site / "index.html").write_text(
-    swap((root / "site/index.html").read_text(encoding="utf8"), "<!-- APP -->", APP), encoding="utf8")
-(site / "worker.js").write_text(worker, encoding="utf8")
-shutil.copy(root / "site/app.webmanifest", site)
-shutil.copy(root / "offline/icon.png", site)
+files = {
+    ".nojekyll": b"",  # Serve the files exactly as they are.
+    "index.html": swap(
+        (root / "site/index.html").read_text(encoding="utf8"), "<!-- APP -->", APP).encode(),
+    "worker.js": worker.encode(),
+    "app.webmanifest": (root / "site/app.webmanifest").read_bytes(),
+    "icon.png": (root / "offline/icon.png").read_bytes(),
+}
+site.mkdir(exist_ok=True)
+unknown = {p.name for p in site.iterdir()} - set(files)
+if unknown:
+    raise SystemExit(f"docs/ holds files this script didn't make: {sorted(unknown)}")
+for name, data in files.items():
+    (site / name).write_bytes(data)

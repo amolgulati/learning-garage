@@ -14,6 +14,8 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
+from edition import EDITION
+
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--engine", choices=["webkit", "chromium"], default="webkit")
 parser.add_argument("--executable")
@@ -25,7 +27,7 @@ docs = Path(__file__).resolve().parent.parent / "docs"
 BASE = "/learning-garage/"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
          ".webmanifest": "application/manifest+json", ".png": "image/png"}
-fetched = []  # Each time a browser downloaded the worker
+asked = []  # Every file a browser asked for
 files = {p.name: p.read_bytes() for p in docs.iterdir()}
 
 
@@ -37,6 +39,7 @@ class Pages(BaseHTTPRequestHandler):
 
     def do_GET(self):
         name = self.path.removeprefix(BASE) or "index.html"
+        asked.append(name)
         found = self.path.startswith(BASE) and name in files
         data = files[name] if found else b""
         self.send_response(200 if found else 404)
@@ -46,22 +49,27 @@ class Pages(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(data)
-            if name == "worker.js":
-                fetched.append(name)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
 
-def release(title, digest=None):
-    """Publish a changed game, as the next edition would."""
+def release(title, damaged=False):
+    """Publish the next edition. Its worker tells this server how the install ended."""
     worker = (docs / "worker.js").read_text(encoding="utf8")
     first, rest = worker.split("const game = ", 1)
     game, end = json.JSONDecoder().raw_decode(rest)
     old = sha256(game.encode()).hexdigest()
-    changed = game.replace("<title>", f"<title>{title} ", 1)
-    assert changed != game and worker.count(old) == 1
-    rest = json.dumps(changed) + rest[end:].replace(old, digest or sha256(changed.encode()).hexdigest())
-    files["worker.js"] = (first + "const game = " + rest).encode()
+    changed = swap(swap(game, "<title>", f"<title>{title} "),
+                   f"const edition = {EDITION};", f"const edition = {int(EDITION) + 1};")
+    rest = swap(rest[end:], old, "0" * 64 if damaged else sha256(changed.encode()).hexdigest())
+    rest = swap(rest, "throw Error('Incomplete game')", "{ await fetch('./rejected'); throw Error('Incomplete game'); }")
+    rest += "self.addEventListener('activate', e => e.waitUntil(fetch('./activated')));"
+    files["worker.js"] = (first + "const game = " + json.dumps(changed) + rest).encode()
+
+
+def swap(text, old, new):
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
 
 
 def started(page):
@@ -74,13 +82,17 @@ def reopen(page):
     started(page)
 
 
-def update(page):
-    """One opening looks for a new version in the background. The next one plays it."""
-    asked = len(fetched)
+def update(page, outcome):
+    """One opening looks for a new version in the background. A later one plays it."""
+    before = asked.count(outcome)
     reopen(page)
-    while len(fetched) == asked:
+    for _ in range(300):
+        if asked.count(outcome) > before:
+            break
         page.wait_for_timeout(100)
-    page.wait_for_timeout(3000)
+    else:
+        raise AssertionError(f"The new worker was never {outcome}")
+    page.wait_for_timeout(300)
     reopen(page)
 
 
@@ -143,19 +155,49 @@ with TemporaryDirectory(prefix="garage-site-") as profile, sync_playwright() as 
     print("PASS play and reload", flush=True)
 
     if server:
+        older = context.new_page()
+        older.goto(url)
+        started(older)
         release("Next edition")
-        update(page)
+        update(page, "activated")
         assert page.title().startswith("Next edition"), page.title()
         kept()
+        # The tab left open from before must not write over the newer save.
+        assert not older.title().startswith("Next edition")
+        assert page.evaluate("saveProgress()")
+        older.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
+        older.wait_for_function("() => document.title.startsWith('Next edition')")
+        started(older)
+        older.close()
+        reopen(page)
+        kept()
         # A damaged release must leave the working game in place.
-        release("Broken edition", "0" * 64)
-        update(page)
+        release("Broken edition", damaged=True)
+        update(page, "rejected")
         assert page.title().startswith("Next edition"), page.title()
         kept()
         print("PASS update keeps progress, damaged update ignored", flush=True)
+    context.close()
+
+    if server:
+        # A Home Screen app has its own storage. Its first visit fails, then works,
+        # from the address that only the setup page answers.
+        good = (docs / "worker.js").read_bytes()
+        del files["worker.js"]
+        with TemporaryDirectory(prefix="garage-icon-") as icon:
+            context = engine.launch_persistent_context(icon, **opts)
+            page = context.pages[0]
+            page.add_init_script("Object.defineProperty(navigator, 'standalone', {value: true})")
+            page.goto(url + "index.html")
+            page.get_by_role("button", name="Try again").wait_for()
+            files["worker.js"] = good
+            page.get_by_role("button", name="Try again").tap()
+            started(page)
+            assert page.url == url
+            context.close()
+        print("PASS Home Screen app, failed first visit and retry", flush=True)
         server.shutdown()
         server.server_close()
-    context.close()
 
     # A fresh browser with the same saved data and no network.
     context, page = launch(proxy={"server": "http://127.0.0.1:1"}, offline=args.engine == "chromium")

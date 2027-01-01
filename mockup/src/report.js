@@ -130,7 +130,7 @@ function showReport(note = '') {
   page.append(make('h2', 'Backup'), make('p', 'Progress stays on this device. Copy this text somewhere safe, or paste a copy here to restore it.'));
   const text = make('textarea');
   text.setAttribute('aria-label', 'Progress backup');
-  text.value = JSON.stringify({ ...progress, learner: learner.save() });
+  text.value = JSON.stringify({ ...progress, edition, learner: learner.save() });
   page.append(text, make('p', '', button('Select the text', () => text.select()), button('Restore from this text', () => {
     let data;
     try {
@@ -138,6 +138,7 @@ function showReport(note = '') {
     } catch {
       data = null;
     }
+    if (fromNewer(data)) return showReport('That backup is from a newer version of the game. Update this copy first. Nothing changed.');
     if (!validBackup(data)) return showReport('That text isn’t a backup. Nothing changed.');
     const backup = createLearner({ bank, spelling, alike, pictures: Object.keys(images), saved: data.learner });
     const tried = Object.values(backup.summary()).flat().filter((s) => s.tries).length;

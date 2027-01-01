@@ -36,7 +36,9 @@
   const button = document.querySelector('button');
   const service = navigator.serviceWorker;
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  button.onclick = () => location.reload();
+  // Not reload(): the game answers only the folder address, not index.html.
+  const open = () => location.replace('./');
+  button.onclick = open;
   async function install() {
     if (!service || !window.isSecureContext) throw Error();
     const { installing } = await service.register('./worker.js', {updateViaCache: 'none'});
@@ -55,7 +57,7 @@
   const deadline = new Promise((_, reject) => setTimeout(reject, 180000));
   Promise.race([install(), deadline]).then(() => {
     navigator.storage?.persist?.().catch(() => {});
-    if (standalone) return location.reload();
+    if (standalone) return open();
     title.textContent = 'Ready to play';
     message.textContent = 'On an iPad, first use Share → Add to Home Screen, then always play from that icon. The icon keeps its own progress, separate from this page.';
     button.hidden = false;
