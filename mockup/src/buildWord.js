@@ -1,5 +1,4 @@
 const blocks = ['left', 'middle', 'right'];
-const questions = ['first', 'next', 'last'];
 const dropTime = 0.58;
 
 function shuffledBlocks(letters) {
@@ -11,10 +10,14 @@ function shuffledBlocks(letters) {
   return Object.fromEntries(blocks.map((id, i) => [id, row[i]]));
 }
 
-function buildWord({ word, model }, sets) {
+// One word as plain data. `sounds` has 3 to 5 entries and an entry can be several letters, such as sh.
+// `blocks` offers three choices for each sound. `slow` names the stretched clip and `times` says when
+// each sound starts in it. With `model`, the robot stretches the word once before the first try.
+// `result` records the support used: no miss or hint at all, any hint, and any guided block.
+function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
   return {
     ...slingPlay,
-    subject: 'reading', word, model, targets: blocks,
+    subject: 'reading', word, targets: blocks,
     layout() {
       blocks.forEach((id, i) => {
         bounds[id] = [320 + i * 320, H * 0.45, 156, 156];
@@ -22,11 +25,12 @@ function buildWord({ word, model }, sets) {
       bounds.tire = [640, H * 0.82, 132, 132];
     },
     begin() {
+      this.result = { first: true, help: false, guided: false };
       this.startSpace(0);
     },
     startSpace(index) {
       this.space = index;
-      this.prompt = questions[index];
+      this.prompt = index === 0 ? 'first' : index + 1 < sounds.length ? 'next' : 'last';
       this.row = shuffledBlocks(sets[index]);
       this.misses = 0;
       aim = pull = shot = this.hit = null;
@@ -38,11 +42,11 @@ function buildWord({ word, model }, sets) {
       controls.speaker.hidden = controls.clue.hidden = false;
       controls.clue.setAttribute('aria-label', 'Stretch the word');
       document.querySelector('#status').textContent =
-        'Build ' + word + '. ' + this.space + ' of 3 letters placed. ' + this.prompt + ' sound?';
+        'Build ' + word + '. ' + this.space + ' of ' + sounds.length + ' sounds placed. ' + this.prompt + ' sound?';
       for (const id of blocks) {
         const button = controls[id];
         button.hidden = false;
-        button.disabled = state === 'guide' && this.row[id] !== word[this.space];
+        button.disabled = state === 'guide' && this.row[id] !== sounds[this.space];
         button.setAttribute('aria-label', this.row[id]);
         if (state === 'guide' && !button.disabled) aim = id;
       }
@@ -51,7 +55,9 @@ function buildWord({ word, model }, sets) {
       if (id === 'speaker') enter('repeatQuestion', this.prompt);
       else if (id === 'clue') {
         aim = null;
-        enter('stretch', model);
+        this.result.help = true;
+        this.result.first = false;
+        enter('stretch', slow);
       } else fling(id);
     },
     recover() {
@@ -63,13 +69,14 @@ function buildWord({ word, model }, sets) {
     },
     land(id) {
       this.hit = id;
-      if (this.row[id] === word[this.space]) {
+      if (this.row[id] === sounds[this.space]) {
         enter('placing');
         effect('noise', 3400, 240, 0.22, 0.23);
         effect('sine', 330, 120, 0.21, 0.12);
       } else {
         this.misses++;
-        enter('miss', model);
+        this.result.first = false;
+        enter('miss', slow);
       }
     },
     advanceLesson(t) {
@@ -78,6 +85,10 @@ function buildWord({ word, model }, sets) {
           enter('nameWord', word);
           break;
         case 'nameWord':
+          if (model) enter('showWord', slow);
+          else enter('block', this.prompt);
+          break;
+        case 'showWord':
           enter('block', this.prompt);
           break;
         case 'block':
@@ -89,15 +100,17 @@ function buildWord({ word, model }, sets) {
         case 'repeatWord':
         case 'stretch':
         case 'miss':
-          if (this.misses === 2) enter('guide', state === 'miss' ? 'bright' : undefined);
-          else enter('retry');
+          if (this.misses === 2) {
+            this.result.guided = true;
+            enter('guide', state === 'miss' ? 'bright' : undefined);
+          } else enter('retry');
           break;
         case 'placing':
           if (t < dropTime) break;
-          if (this.space + 1 < word.length) this.startSpace(this.space + 1);
+          if (this.space + 1 < sounds.length) this.startSpace(this.space + 1);
           else {
             this.space++;
-            enter('blend', model);
+            enter('blend', slow);
           }
           break;
         case 'blend':
@@ -123,24 +136,25 @@ function buildWord({ word, model }, sets) {
       const top = H * 0.155;
       rect(263, top - 78, 156, 156, '#effcff', 34, navy, 7);
       sprite(word, 341, top, 133);
-      const full = this.space === word.length;
+      const full = this.space === sounds.length;
       const placing = state === 'placing';
+      // Five spaces still fit beside the picture.
       const slotX = i => 504 + i * 136;
-      for (let i = 0; i < word.length; i++) {
-        const lit = full && (state !== 'blend' || blendIndex(t) === i);
-        letterSpace(slotX(i), top, i < this.space ? word[i] : '', i === this.space, lit);
+      for (let i = 0; i < sounds.length; i++) {
+        const lit = full && (state !== 'blend' || blendIndex(t, times) === i);
+        letterSpace(slotX(i), top, i < this.space ? sounds[i] : '', i === this.space, lit);
       }
       if (full) return;
       if (placing) {
         const [x, y] = bounds[this.hit];
-        dropLetter(word[this.space], x, y, slotX(this.space), top, quiet ? 1 : clamp(t / dropTime));
+        dropLetter(sounds[this.space], x, y, slotX(this.space), top, quiet ? 1 : clamp(t / dropTime));
         return;
       }
       if (!controls.speaker.hidden) speaker();
       if (!controls.clue.hidden) bulb(t);
       for (const id of blocks) {
         const guided = this.misses === 2 && state !== 'miss';
-        const correct = this.row[id] === word[this.space];
+        const correct = this.row[id] === sounds[this.space];
         const lit = (guided && correct) || aim === id || (state === 'throwing' && shot.id === id);
         const wobble = state === 'miss' && this.hit === id && !quiet && t < 0.4
           ? 13 * Math.sin(t * 10 * Math.PI) : 0;

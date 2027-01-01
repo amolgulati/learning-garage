@@ -353,18 +353,25 @@ function carrier(letter, x, y, size, hot) {
   }
   drawLetter(letter, x, by - size * 0.086, size / 256);
 }
-function drawLetter(letter, x, y, scale) {
+// Two or three letters that make one sound, such as sh, share the space of one.
+function drawLetter(letters, x, y, scale) {
+  const fit = [1, 1, 0.72, 0.5][letters.length];
   c.save();
   c.translate(x, y);
-  c.scale(scale, scale);
+  c.scale(scale * fit, scale * fit);
   c.lineWidth = 13;
   c.lineCap = 'round';
   c.strokeStyle = navy;
-  c.stroke(new Path2D(strokes[letter]));
+  c.translate(-33 * (letters.length - 1), 0);
+  for (const letter of letters) {
+    c.stroke(new Path2D(strokes[letter]));
+    c.translate(66, 0);
+  }
   c.restore();
 }
-function blendIndex(t) {
-  return t < 0.64 ? 0 : t < 1.36 ? 1 : 2;
+// Which sound is being spoken. Each time is when that sound starts in the stretched clip.
+function blendIndex(t, times = [0, 0.64, 1.36]) {
+  return times.filter((at) => t >= at).length - 1;
 }
 function lesson(t) {
   background();

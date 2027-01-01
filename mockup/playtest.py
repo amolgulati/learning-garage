@@ -508,6 +508,9 @@ def test_game(page, url, installed=False):
         wait("ready")
         expect(slow, word, "built")
         assert page.evaluate("turn.space === 3 && !controls.mainAction.hidden")
+        supported = any(misses)
+        assert page.evaluate("turn.result") == {
+            "first": not supported, "help": supported, "guided": 2 in misses}
         stunt()
         expect("goo")
 
@@ -1040,6 +1043,24 @@ def test_recovery(page):
     assert page.evaluate("turn === turns.math[0] && voice.buffer === clips.join")
     wait("counting")
     assert page.evaluate("!marked.size && !mistakes && voice.buffer === clips.touch")
+    # A word is plain data: any length, sounds of two letters and an optional first model.
+    load()
+    wait("start")
+    page.evaluate("""() => turns.reading.splice(0, Infinity, buildWord({
+        word: 'sun', slow: 'slow', model: true, times: [0, 0.3, 0.6, 0.9, 1.2],
+        sounds: ['ru', 's', 'u', 'n', 's'],
+        blocks: [['ru', 'n', 'u'], ['s', 'r', 'n'], ['n', 's', 'u'], ['s', 'n', 'u'], ['r', 'u', 's']],
+    }))""")
+    tap("#mainAction")
+    wait("showWord")
+    for i, sound in enumerate(["ru", "s", "u", "n", "s"]):
+        page.wait_for_function("i => turn.space === i && state === 'block'", arg=i)
+        assert page.evaluate("turn.prompt") == ("first" if i == 0 else "last" if i == 4 else "next")
+        tap("#" + next(side for side, text in page.evaluate("turn.row").items() if text == sound))
+    wait("ready")
+    assert page.evaluate("turn.result.first")
+    print("Built a five-sound word", flush=True)
+
     assert not errors, errors
     print("PASS. Recovered from six stopped clocks, failed pictures and failed speech on both starts.")
 
