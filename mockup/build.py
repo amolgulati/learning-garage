@@ -28,8 +28,10 @@ if not spoken or spoken != recorded:
     raise SystemExit(f"Speech files don't match sound.js: {sorted(spoken ^ recorded)}")
 
 code = "\n".join(read(name + ".js") for name in (
-    "art", "arena", "sound", "lesson", "buildWord", "count", "race", "game"
+    "art", "arena", "sound", "lesson", "buildWord", "count", "garage", "race", "showdown", "game"
 ))
+if (root / "src" / "missionStandIn.js").exists():
+    code += "\n" + read("missionStandIn.js")
 html = (
     read("shell.html")
     .replace("/* IMAGES */", assets("art/*.webp"))
