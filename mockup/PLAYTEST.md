@@ -12,6 +12,20 @@ Progress belongs to the browser and address. Editions installed on the same iPad
 
 The helper binds only to this device and only returns four fixed setup resources. The service worker contains the complete HTML. Installation checks its SHA-256 digest before activation. The setup page asks the active worker for the document, checks the returned bytes again, then reports readiness. Games use no separate asset cache and no network fallback. Browser-managed worker update checks can only reach the loopback address. Deleting website data or storage eviction may require repeating setup. Install separately inside the Home Screen app if you use that icon.
 
+## Play from the website
+
+Once `docs/` is live, the address is <https://amolgulati.github.io/learning-garage/>. Nothing needs to be installed first, and it works offline after the first visit.
+
+1. On iPad, open the address in Safari and wait for **Ready to play**.
+2. Use Share → **Add to Home Screen**, and leave **Open as Web App** on if it is shown.
+3. Open the new **Garage** icon while online and wait for the title screen. Then always play from it. The icon and Safari keep separate progress, and Safari may clear a site that hasn't been used for a while.
+
+To bring progress from an earlier copy, open the grown-up page there and copy the backup text. Then restore it on the grown-up page of the new copy.
+
+GitHub delivers the files and, like any web host, can log a visitor's address. The game itself sends nothing. Saves are kept under the web address `amolgulati.github.io`, which any other site published there would share.
+
+`python3 publish.py` rebuilds `docs/`. Merging that folder to `main` changes the live game, so do it only for an approved release. Other changes on `main` don't reach players. A new version downloads in the background when the game is opened online. It plays from a later opening, once the download has finished and passed its check, usually the next one. Progress stays as long as the browser keeps its storage. Each save records the edition that wrote it, so an older copy left open reloads instead of writing over a newer save. Two tabs saving at the same instant can still lose the last change on a browser that refuses storage locks. A damaged download is thrown away and the old version keeps working.
+
 ## A first mission
 
 1. Tap **Play**. The robot and Dr. Goo each say a line. A tap skips one line at a time.
@@ -77,6 +91,7 @@ python3 playtest.py mission --installed --engine chromium --desktop --width 1366
 python3 playtest.py content
 python3 playtest.py recovery
 python3 playtest.py recovery --engine chromium
+python3 publish.py && python3 playtest_site.py
 python3 playtest_crew.py --input tap
 python3 playtest_crew.py --desktop --width 1440 --height 900 --input drag
 python3 playtest_crew.py --desktop --width 1366 --height 768 --input keys
@@ -85,6 +100,7 @@ python3 playtest_crew.py --desktop --width 1366 --height 768 --input keys
 - **mission** plays whole missions over two made-up days with right answers, single misses and double misses. It checks that subjects alternate, controls never overlap, the slime machine never recovers, each mission wins one prize, and a reload keeps everything.
 - **content** builds a turn from every reading and math step, loads damaged and very odd saves, uses the grown-up page and plays with storage blocked. It also reopens the game after a hint and at the last Launch, plays in two tabs, and crosses midnight.
 - **recovery** stops the sound clock during every kind of step, breaks a picture and a voice, interrupts drags, and checks that a tap which restarts the sound does nothing else.
+- **playtest_site.py** opens the website copy for the first time, wins a prize, reloads mid-turn, receives a good update with an older tab still open, then a damaged one, and plays offline. It also fails a first visit and tries again, as a Home Screen app. Add `--url` to run it on the live site without the updates.
 - **playtest_crew.py** plays the launches, the showdown, all five kinds of prizes, the garage tabs and the slime smash, always from the installed ZIP.
 
 Every run closes the browser and opens the game again with the network cut off, and fails on any outside request. `--installed` uses the real ZIP with its helper stopped. Lessons follow the sound clock, and the tests run that clock four times faster. Pass `--screens FOLDER` to save a picture of each kind of step.

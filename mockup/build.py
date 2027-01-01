@@ -44,6 +44,7 @@ code = "\n".join(read(name + ".js") for name in (
 ))
 html = (
     read("shell.html")
+    .replace("/* EDITION */", str(int(EDITION)))
     .replace("/* IMAGES */", assets("art/*.webp"))
     .replace("/* SPEECH */", assets("audio/*.mp3"))
     .replace("/* LENGTHS */", json.dumps(lengths, sort_keys=True))

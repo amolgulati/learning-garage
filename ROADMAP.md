@@ -1,6 +1,6 @@
 # Roadmap and approval points
 
-**Current state: the daily mission.** Milestones 1 to 6 are built, with the collection from 7, and a grown-up page with a text backup from 9. The [playtest guide](mockup/PLAYTEST.md) says how to try it. Hosting and deployment remain separate decisions.
+**Current state: the daily mission.** Milestones 1 to 6 are built, with the collection from 7, and a grown-up page with a text backup from 9. The [playtest guide](mockup/PLAYTEST.md) says how to try it. The owner approved free hosting on GitHub Pages on January 1, 2027. `mockup/publish.py` builds the copy for it in `docs/`.
 
 | Still to do | Why it matters |
 | --- | --- |
@@ -62,4 +62,4 @@ These are milestones in the proposed order. Each can take several review cycles.
 
 At each relevant milestone, verify that no game data leaves the device. Keep a record of what was actually tested and what still needs a device check. If a piece is pulling attention away from learning, pause and discuss a simpler version before expanding.
 
-Hosting, release and any new subjects are separate decisions.
+Any other host and any new subjects are separate decisions.
