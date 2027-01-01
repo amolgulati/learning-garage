@@ -59,7 +59,7 @@ Keep observations private. Try a familiar word on paper or a sum with real toys 
 
 ## Local development
 
-`node --test learner.test.mjs` checks how turns are chosen, with simulated players over 60 days. Then build, and run the browser checks with Python Playwright, one at a time:
+`node --test learner.test.mjs mission.test.mjs` checks how turns are chosen, with simulated players over 60 days. It also checks saving, and how long a mission takes for fast, slow and distracted players. Then build, and run the browser checks with Python Playwright, one at a time:
 
 ```sh
 python3 playtest.py mission --installed
@@ -68,11 +68,15 @@ python3 playtest.py mission --installed --engine chromium --desktop --width 1366
 python3 playtest.py content
 python3 playtest.py recovery
 python3 playtest.py recovery --engine chromium
+python3 playtest_crew.py --input tap
+python3 playtest_crew.py --desktop --width 1440 --height 900 --input drag
+python3 playtest_crew.py --desktop --width 1366 --height 768 --input keys
 ```
 
 - **mission** plays whole missions over two made-up days with right answers, single misses and double misses. It checks that subjects alternate, controls never overlap, the slime machine never recovers, each mission wins one prize, and a reload keeps everything.
-- **content** builds a turn from every reading and math step, loads damaged and very odd saves, uses the grown-up page and plays with storage blocked.
+- **content** builds a turn from every reading and math step, loads damaged and very odd saves, uses the grown-up page and plays with storage blocked. It also reopens the game after a hint and at the last Launch, plays in two tabs, and crosses midnight.
 - **recovery** stops the sound clock during every kind of step, breaks a picture and a voice, interrupts drags, and checks that a tap which restarts the sound does nothing else.
+- **playtest_crew.py** plays the launches, the showdown, all eight prizes, the garage and the slime smash, always from the installed ZIP.
 
 Every run closes the browser and opens the game again with the network cut off, and fails on any outside request. `--installed` uses the real ZIP with its helper stopped. Lessons follow the sound clock, and the tests run that clock four times faster. Pass `--screens FOLDER` to save a picture of each kind of step.
 
