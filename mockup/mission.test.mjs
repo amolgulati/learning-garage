@@ -105,6 +105,16 @@ test('mission lengths with the recorded lines', async () => {
   }
 });
 
+test('card bounds ignore faint shadows and include the last visible row and column', () => {
+  const run = open(storage());
+  const box = run('visibleBox');
+  const data = new Uint8ClampedArray(5 * 4 * 4);
+  data[3] = 8;
+  data[(1 * 5 + 2) * 4 + 3] = 255;
+  data[(3 * 5 + 4) * 4 + 3] = 128;
+  assert.deepEqual(box({ width: 5, height: 4, data }), [2, 1, 3, 3]);
+});
+
 test('typical sessions still fit with a place, gold or a trophy', async () => {
   for (const won of [10, 28, 52]) {
     for (const minutes of [3, 5, 8]) {

@@ -71,7 +71,7 @@ function rig(ride, x, y, angle, distance, travel, scale) {
   c.translate(0, travel);
   sprite(...ride.side);
   c.restore();
-  for (const [name, wx, wy, size] of ride.wheels) sprite(name, wx, wy, size, distance * 2 / size);
+  for (const [name, wx, wy, size] of ride.wheels) sprite(name, wx, wy, size, distance * 2 / size, ride);
   c.restore();
 }
 function ramp() {

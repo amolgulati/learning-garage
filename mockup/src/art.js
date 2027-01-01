@@ -38,8 +38,8 @@ function poly(color, ...points) {
   c.fillStyle = color;
   c.fill();
 }
-function sprite(name, x, y, w, angle = 0) {
-  const img = pictureFor(name),
+function sprite(name, x, y, w, angle = 0, item) {
+  const img = pictureFor(name, item),
     h = (w * img.height) / img.width;
   c.save();
   c.translate(x, y);
