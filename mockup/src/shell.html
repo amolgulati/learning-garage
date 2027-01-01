@@ -15,6 +15,7 @@ canvas,#ride { touch-action:none }
 #ride { transform-origin:bottom center }
 button { cursor:pointer; border-radius:36px }
 button:focus-visible { outline:6px solid #fff; box-shadow:0 0 0 10px #102048 }
+[role=tablist]:not(:has(button:not([hidden]))), [role=tabpanel]:not(:has(button:not([hidden]))) { display:none }
 button:disabled { cursor:default }
 #report { position:fixed; inset:0; overflow:auto; background:#f4f8ff; color:#14204a; font:17px/1.5 system-ui,sans-serif; padding:24px max(24px, calc(50vw - 430px)) 60px }
 #report * { touch-action:auto }
@@ -43,6 +44,12 @@ button:disabled { cursor:default }
 <button id="middle" hidden></button>
 <button id="right" hidden></button>
 <button id="stomp" aria-label="Stomp" hidden></button>
+<div role="tablist" aria-label="Garage">
+<button id="tabRacer" role="tab" aria-label="Racers" aria-controls="bays" hidden></button>
+<button id="tabRide" role="tab" aria-label="Rides" aria-controls="bays" hidden></button>
+<button id="tabPlace" role="tab" aria-label="Places" aria-controls="bays" hidden></button>
+</div>
+<div id="bays" role="tabpanel" aria-labelledby="tabRacer">
 <button id="bay0" hidden></button>
 <button id="bay1" hidden></button>
 <button id="bay2" hidden></button>
@@ -53,6 +60,9 @@ button:disabled { cursor:default }
 <button id="bay7" hidden></button>
 <button id="bay8" hidden></button>
 <button id="bay9" hidden></button>
+<button id="bay10" hidden></button>
+<button id="bay11" hidden></button>
+</div>
 <button id="resume" aria-label="Keep playing" hidden></button>
 <div id="status" role="status" style="position:absolute;clip-path:inset(50%);pointer-events:none"></div>
 </main>
