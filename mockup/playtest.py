@@ -24,11 +24,17 @@ parser.add_argument(
 parser.add_argument("--desktop", action="store_true")
 parser.add_argument("--width", type=int, default=1180)
 parser.add_argument("--height", type=int, default=820)
-parser.add_argument("--math", action="store_true", help="Exercise the counting round instead of reading")
+parser.add_argument("--math", action="store_true", help="Start the rotation with Count")
 parser.add_argument(
     "--recovery", action="store_true", help="Exercise stopped sound and failed loading instead"
 )
 args = parser.parse_args()
+
+# Exercise the shared reward without adding an activity to the packaged game.
+ADD_MATH_TURN = """() => {
+    window.standIn = {subject: 'math', begin() { ready(); }};
+    turns.math.push(standIn);
+}"""
 
 
 def test_game(page, url, installed=False):
@@ -81,6 +87,13 @@ def test_game(page, url, installed=False):
     page.evaluate("""() => {
         const start = AudioBufferSourceNode.prototype.start;
         window.spoken = [];
+        window.activityName = () => turn === sun ? 'sun' : turn === run ? 'run'
+            : turn === counting ? 'counting' : turn === window.standIn ? 'stand-in' : 'unknown';
+        const drawWord = word;
+        word = function(text, ...args) {
+            if (state === 'end') painted.push({finish: text});
+            return drawWord(text, ...args);
+        };
         AudioBufferSourceNode.prototype.start = function(...args) {
             const key = Object.keys(clips).find(k => clips[k] === this.buffer);
             if (key) window.spoken.push(key);
@@ -88,9 +101,18 @@ def test_game(page, url, installed=False):
         }
     }""")
     page.set_default_timeout(12000)
+    current = None
+    finished = []
+    expected = []
+
+    def expect(*clips):
+        expected.extend(clips)
+        assert page.evaluate("spoken") == expected
 
     def wait(state):
         page.wait_for_function("expected => state === expected", arg=state)
+        if state != "start":
+            assert page.evaluate("activityName()") == current, f"Turn changed at {state}"
         print("Reached", state, flush=True)
 
     def choose(label):
@@ -111,7 +133,46 @@ def test_game(page, url, installed=False):
             });
         })""")
 
+    def start_turn(name, button="Next"):
+        nonlocal current
+        current = name
+        choose(button)
+        if name == "counting":
+            wait("arriving")
+            assert page.evaluate("voice.buffer === clips.join")
+        elif name == "stand-in":
+            wait("ready")
+        else:
+            wait("intro" if name == "sun" else "bridge")
+            assert page.evaluate("!document.querySelector('button:not([hidden])')")
+            if name == "run":
+                assert page.evaluate("voice.buffer===clips.bridge")
+                page.wait_for_timeout(1940)
+                shot("Robot")
+            wait("ask")
+            assert page.evaluate("!retry && !guideAfterModel")
+            for label in [name, "sock" if name == "sun" else "rest"]:
+                assert page.get_by_role("button", name=label, exact=True).is_enabled()
+            assert page.evaluate("voice.buffer===clips.ask" if name == "sun" else "voice.buffer===clips.yourTurn")
+            shot(name + "Question")
+
+    def stunt():
+        choose("Launch")
+        wait("race")
+        for seconds, name in [(2.47, "Jump"), (3.18, "Smash")]:
+            page.wait_for_function("s => clock()-start >= s", arg=seconds)
+            shot(current + name)
+        wait("end")
+        finished.append(page.evaluate("activityName()"))
+        assert page.evaluate("crashed && landed && talking && spoken.at(-1) === 'goo'")
+        labels = page.locator("button:visible").evaluate_all("els => els.map(el => el.getAttribute('aria-label'))")
+        assert sorted(labels) == ["Home", "Next"], labels
+        assert {p["finish"] for p in repaint() if "finish" in p} == {"NEXT"}
+        shot(current + "Finish")
+        print("Completed", current, flush=True)
+
     def reward(word):
+        choose(word)
         wait("open")
         page.wait_for_timeout(1660)
         shot(word + "Open")
@@ -119,27 +180,8 @@ def test_game(page, url, installed=False):
         page.wait_for_timeout(600)
         assert page.evaluate("state==='ready'"), "Launched without player action"
         shot(word + "Launch")
-        choose("Launch")
-        wait("race")
-        for seconds, name in [(2.47, "Jump"), (3.18, "Smash")]:
-            page.wait_for_function("s => clock()-start >= s", arg=seconds)
-            shot(word + name)
-        wait("end")
-        assert page.evaluate("crashed&&landed&&talking")
-        shot(word + "Finish")
-        if word == "sun":
-            choose("Next")
-            wait("bridge")
-            assert page.evaluate(
-                "voice.buffer===clips.bridge && !document.querySelector('button:not([hidden])')"
-            )
-            page.wait_for_timeout(1940)
-            shot("Robot")
-        else:
-            choose("Replay")
-            wait("intro")
-        wait("ask")
-        print("Completed", word, flush=True)
+        stunt()
+        expect("success", "goo")
 
     def replay(prompt, after="ask"):
         before = page.evaluate("spoken.length")
@@ -170,7 +212,7 @@ def test_game(page, url, installed=False):
             replay(prompt, "guide")
             assert page.get_by_role("button", name=other).is_disabled()
 
-    def check_count_round():
+    def check_count_round(guided=False):
         def check_total_positions():
             # In every order, each visible numeral sits in the middle of its own button.
             drawn_order = page.evaluate("counting.totals")
@@ -206,8 +248,7 @@ def test_game(page, url, installed=False):
             assert sorted(color for *_, color in spots) == sorted([blue] * 9 + [gold] * 6), spots
 
         def count_trucks(help_first=False):
-            wait("arriving")
-            assert page.evaluate("marked.size === 0 && !mistakes && !pointNext")
+            assert page.evaluate("marked.size === 0 && mistakes === 0 && !pointNext && !offered && modelIndex === -1")
             assert page.evaluate("[...counting.totals].sort().join() === '2,3,5'")
             assert not page.locator("button:visible").count()
             shot("Arriving")
@@ -276,26 +317,29 @@ def test_game(page, url, installed=False):
             check_equation()
             assert page.evaluate("spoken")[before:] == ["firstGroup", "secondGroup", "allTrucks"]
             shot("Equation")
-            choose("Launch")
-            wait("race")
-            wait("end")
-            assert page.evaluate("crashed && landed && talking && spoken.at(-1) === 'goo'")
+            stunt()
 
-        choose("Count")
-        count_trucks()
-        assert page.evaluate("spoken") == ["join", "touch", "touch", "howMany"]
+        count_trucks(help_first=guided)
+        if guided:
+            expect("join", "touch", "bulb", "light", "touch", "howMany")
+            recount = ["recount", "one", "two", "three", "four", "five"]
+            count_again("Help me count")
+            assert page.evaluate("mistakes === 0")
+            count_again("3")
+            assert page.evaluate("mistakes === 1")
+            count_again("Help me count")
+            assert page.evaluate("mistakes === 1")
+            count_again("2", guided=True)
+            assert page.evaluate("mistakes === 2")
+            # Each demonstration ends with the question and a neutral speaker replay.
+            retry_clips = recount + ["howMany", "howMany"]
+            expect(*(retry_clips * 3), *recount, "pickFive", "howMany")
+        else:
+            expect("join", "touch", "touch", "howMany")
         win()
-        choose("Replay")
-        count_trucks(help_first=True)
-        count_again("Help me count")
-        assert page.evaluate("mistakes === 0")
-        count_again("3")
-        count_again("2", guided=True)
-        win()
-        assert page.evaluate("spoken.filter(k=>k==='goo').length === 2")
-        choose("Home")
-        wait("start")
-        assert page.get_by_role("button", name="Read", exact=True).is_visible()
+        expect("firstGroup", "secondGroup", "allTrucks", "goo")
+
+    def check_shuffle():
         # The shuffle can produce all six orders.
         assert page.evaluate("""() => {
             const random = Math.random, seen = new Set();
@@ -308,66 +352,81 @@ def test_game(page, url, installed=False):
             Math.random = random;
             return seen.size === 6;
         }""")
-        assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
-        # Dr. Goo finishes speaking before the finish chime.
-        assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
-        assert requests == [url], requests
-        assert not errors, errors
-        print("PASS. Counted once per truck, replay, help, retry, guidance, two launches, no extra requests.")
 
     wait("start")
     shot("Start")
     if args.math:
+        start_turn("counting", "Count")
         check_count_round()
-        return
-    choose("Read")
-    wait("ask")
+        start_turn("sun")
+    else:
+        start_turn("sun", "Read")
     assert page.evaluate("audio.state==='running' && Object.keys(clips).length===30")
-    assert page.evaluate("voice.buffer===clips.ask")
-    shot("sunQuestion")
     replay("ask")
-    choose("sun")
+    expect("intro", "ask", "ask")
     reward("sun")
-    assert page.evaluate("voice.buffer===clips.yourTurn")
-    shot("runQuestion")
+    start_turn("counting")
+    check_count_round(guided=True)
+    start_turn("run")
     replay("yourTurn")
-    assert page.evaluate("spoken") == [
-        "intro",
-        "ask",
-        "ask",
-        "success",
-        "goo",
-        "bridge",
-        "yourTurn",
-        "yourTurn",
-    ]
-    choose("run")
+    expect("bridge", "yourTurn", "yourTurn")
     reward("run")
 
-    wait("offer")
-    assert page.evaluate("voice.buffer===clips.bulb")
-    model("sun", "sock")
-    replay("ask", "retry")
-    model("sun", "Help me blend")
-    model("sun", "sock", True)
-    choose("sun")
-    reward("sun")
-    model("run", "Help me blend")
-    replay("yourTurn", "retry")
-    model("run", "rest", True)
-    choose("run")
-    reward("run")
+    if args.math:
+        assert finished == ["counting", "sun", "counting", "run"]
+        start_turn("counting")
+        check_count_round()
+        assert finished == ["counting", "sun", "counting", "run", "counting"]
+        assert page.evaluate("spoken.filter(k=>k==='goo').length === 5")
+        choose("Home")
+        wait("start")
+        assert page.get_by_role("button", name="Read", exact=True).is_visible()
+        check_shuffle()
+        start_turn("sun", "Read")
+        expect("intro", "ask")
+    else:
+        start_turn("counting")
+        check_count_round()
+        assert finished == ["sun", "counting", "run", "counting"]
+        start_turn("sun")
+        page.evaluate(ADD_MATH_TURN)
+        wait("offer")
+        assert page.evaluate("voice.buffer===clips.bulb")
+        model("sun", "sock")
+        replay("ask", "retry")
+        model("sun", "Help me blend")
+        model("sun", "sock", True)
+        expect("intro", "ask", "bulb", "help", "slow", "sun", "again", "ask",
+               "hint", "slow", "sun", "again", "hint", "slow", "sun", "guide", "ask")
+        reward("sun")
+        start_turn("counting")
+        check_count_round()
+        start_turn("run")
+        model("run", "Help me blend")
+        replay("yourTurn", "retry")
+        model("run", "rest", True)
+        expect("bridge", "yourTurn", "hint", "slowRun", "run", "again", "yourTurn",
+               "hint", "slowRun", "run", "runGuide", "yourTurn")
+        reward("run")
+        start_turn("stand-in")
+        stunt()
+        expect("goo")
+        assert finished[4:] == ["sun", "counting", "run", "stand-in"]
+        start_turn("sun")
+        model("sun", "sock")
+        choose("sun")
+        wait("ready")
+        expect("intro", "ask", "help", "slow", "sun", "again", "success")
+        assert page.evaluate("new Set(spoken).size === 30")
+        assert page.evaluate("spoken.slice(0,3).join(',')==='intro,ask,ask'")
+        assert page.evaluate("spoken.filter(k=>k==='goo').length === 8")
 
-    model("sun", "sock")
-    choose("sun")
-    wait("ready")
+    assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
+    # Dr. Goo finishes speaking before the finish chime.
+    assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
     assert requests == [url], requests
-    assert page.evaluate("new Set(spoken).size === 16")
-    assert page.evaluate("spoken.slice(0,3).join(',')==='intro,ask,ask'")
-    assert page.evaluate("spoken.filter(k=>k==='goo').length === 4")
     assert not errors, errors
-
-    print("PASS. Completed retry, only the initial document requested, clean console.")
+    print("PASS. Alternated turns, verified speech and rewards, no extra requests.", finished)
 
 
 def test_recovery(page):
@@ -413,7 +472,8 @@ def test_recovery(page):
 
     def stop_clock(state, kept):
         wait(state)
-        before = page.evaluate(kept)
+        snapshot = f"[turn.subject, turn.word, positions, entryClip, {kept}]"
+        before = page.evaluate(snapshot)
         # The context still says it is running, as Safari can.
         page.evaluate("""() => {
             const at = audio.currentTime;
@@ -424,7 +484,9 @@ def test_recovery(page):
         assert page.locator("button:visible").count() == 1
         tap("#resume")
         wait(state)
-        assert page.evaluate(kept) == before, "Recovery changed the attempt"
+        assert page.evaluate(snapshot) == before, "Recovery changed the attempt or order"
+        if state != "race":
+            assert page.evaluate("voice.buffer === clips[entryClip]")
         assert not page.locator("#resume").is_visible()
         print("Recovered", state, flush=True)
 
@@ -434,16 +496,23 @@ def test_recovery(page):
     wait("start")
     print("Recovered pictures", flush=True)
 
-    load("speech")
-    wait("start")
-    tap("#mainAction")
-    page.locator("#resume").wait_for()
-    assert page.evaluate("state === 'warming'")
-    tap("#resume")
-    wait("ask")
-    assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
-    print("Recovered speech", flush=True)
+    def retry_speech(button, opening):
+        load("speech")
+        wait("start")
+        # With two slots in each list, a skipped slot is observable on either start.
+        page.evaluate(ADD_MATH_TURN)
+        tap(button)
+        page.locator("#resume").wait_for()
+        assert page.evaluate("state === 'warming'")
+        before = page.evaluate("positions")
+        tap("#resume")
+        wait(opening)
+        assert page.evaluate("positions") == before
+        assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
+        print("Recovered speech", opening, flush=True)
 
+    retry_speech("#mainAction", "ask")
+    assert page.evaluate("turn === sun && voice.buffer === clips.ask")
     tap("#clue")
     stop_clock("blend", "[retry, guideAfterModel, choices.left]")
     wait("retry")
@@ -453,9 +522,9 @@ def test_recovery(page):
     stop_clock("race", "turn.word")
     wait("end")
 
-    load()
-    wait("start")
-    tap("#count")
+    tap("#mainAction")
+    wait("arriving")
+    assert page.evaluate("turn === counting && voice.buffer === clips.join")
     wait("counting")
     for n in range(1, 6):
         tap(f"#truck{n}")
@@ -463,8 +532,23 @@ def test_recovery(page):
     stop_clock("modelCount", "[mistakes, marked.size, counting.totals]")
     wait("tryAgain")
     assert page.evaluate("mistakes === 1")
+    tap("#total5")
+    wait("ready")
+    tap("#mainAction")
+    wait("end")
+    # The next reading slot would be run. Home and Read must reset it to sun.
+    tap("#home")
+    wait("start")
+    tap("#mainAction")
+    wait("ask")
+    assert page.evaluate("turn === sun")
+
+    retry_speech("#count", "arriving")
+    assert page.evaluate("turn === counting && voice.buffer === clips.join")
+    wait("counting")
+    assert page.evaluate("!marked.size && !mistakes && voice.buffer === clips.touch")
     assert not errors, errors
-    print("PASS. Recovered from three stopped clocks, failed pictures and failed speech.")
+    print("PASS. Recovered from three stopped clocks, failed pictures and failed speech on both starts.")
 
 
 # Never leaves the test: the page route answers it.

@@ -204,13 +204,6 @@ function action(label, t, id = 'mainAction') {
   } else if (label === 'READ') {
     for (const d of [-1, 1])
       poly(navy, sx + d*3, -16, sx + d*26, -23, sx + d*26, 15, sx + d*3, 22);
-  } else if (label === 'REPLAY') {
-    c.strokeStyle = navy;
-    c.lineWidth = 9;
-    c.beginPath();
-    c.arc(sx, 0, 21, -1.08, 3.48);
-    c.stroke();
-    poly(navy, sx - 6, -32, sx + 19, -30, sx + 14, -6);
   } else {
     const dx = quiet ? 0 : Math.sin(t * 5) * 3;
     poly(navy, sx - 15 + dx, -24, sx + 23 + dx, 0, sx - 15 + dx, 24);
