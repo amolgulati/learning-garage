@@ -269,3 +269,22 @@ test('a browser that refuses the lock still saves, and a full disk is still repo
   assert.equal(tries, 1);
   assert.ok(run('saveFailed'));
 });
+
+test('a restore that waited cannot replace a mission finished since, and a late lock cannot write twice', async () => {
+  const store = storage(), run = open(store);
+  await run('saveProgress()');
+  let refuse, late;
+  store.locks = { request: () => new Promise((_, reject) => { refuse = reject; }) };
+  const waiting = run('saveProgress(JSON.parse(localStorage.getItem(saveKey)))');
+  store.locks.request = async (key, action) => action();
+  await run('missionDone()');
+  refuse(Error('Denied'));
+  assert.equal(await waiting, false);
+  assert.equal(store.record().mission.finished, 1);
+  assert.equal(store.record().crew.won, 1);
+  store.locks.request = (key, action) => { late = action; return Promise.reject(Error('Denied')); };
+  assert.equal(await run('saveProgress()'), true);
+  const { revision } = store.record();
+  assert.equal(late(), false);
+  assert.equal(store.record().revision, revision);
+});

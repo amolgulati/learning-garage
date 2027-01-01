@@ -166,10 +166,12 @@ window.addEventListener('storage', event => {
 });
 
 function saveProgress(replacement = null) {
-  const owner = progress;
+  const owner = progress, { revision } = progress;
   if (!replacement) progress.learner = learner.save();
   const write = () => {
     if (owner !== progress || lastRead === undefined) return false;
+    // A restore that had to wait must not replace anything saved since.
+    if (replacement && revision !== progress.revision) return false;
     // Never replace the turn partway through its input handler on browsers without locks.
     if (localStorage.getItem(saveKey) !== lastRead) {
       queueMicrotask(checkStorage);
@@ -189,6 +191,7 @@ function saveProgress(replacement = null) {
   saving = (async () => {
     let ran = false;
     const once = () => {
+      if (ran) return false; // A late lock must not write again after the fallback.
       ran = true;
       return write();
     };
