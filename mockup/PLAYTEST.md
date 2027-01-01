@@ -1,6 +1,6 @@
 # The Great Slime Showdown
 
-**Row 5, step 1 · Fling and drive.** Reading and counting alternate. Choose which goes first. After each stunt, look for just **Next** and the house. **Next** switches subjects. The house returns to the title and choosing again starts a fresh sequence. No progress or player information is stored.
+**Fling and drive.** Reading and counting alternate. Choose which goes first. After each stunt, look for just **Next** and the house. **Next** switches subjects. The house returns to the title and choosing again starts a fresh sequence. No progress or player information is stored.
 
 | Start | First | Second | Third | Fourth | Then repeat from |
 | --- | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Hints, wrong answers and the speaker keep the same turn. A guided finish earns t
 
 ## Start a private test
 
-Build first with `python3 build.py`. Then follow `Read-me.txt` inside the ZIP. It is the adult setup and offline checklist with this edition's file name and address filled in. The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting-5/` bookmark. Previous bookmarks keep their original games. Don't rely on a newer package replacing an installed copy at the same address. Raise `EDITION` in `edition.py` whenever the game changes. It names the ZIP, the address and the Home Screen app. Keep the archive for recovery. Test each device in landscape with the volume up.
+Build first with `python3 build.py`. Then follow `Read-me.txt` inside the ZIP. It is the adult setup and offline checklist with this edition's file name and address filled in. The Mac opens a local HTML file. On iPad, run the ZIP once in a local Python app and bookmark the address in Safari. Use the new `/counting-6/` bookmark. Previous bookmarks keep their original games. Don't rely on a newer package replacing an installed copy at the same address. Raise `EDITION` in `edition.py` whenever the game changes. It names the ZIP, the address and the Home Screen app. Keep the archive for recovery. Test each device in landscape with the volume up.
 
 The helper binds only to this device and only returns four fixed setup resources. The service worker contains the complete HTML. Installation checks its SHA-256 digest before activation. The setup page asks the active worker for the document, checks the returned bytes again, then reports readiness. Games use no separate asset cache and no network fallback. Browser-managed worker update checks can only reach the loopback address. Deleting website data or storage eviction may require repeating setup. Install separately inside the Home Screen app if you use that icon.
 
@@ -42,7 +42,7 @@ The recordings still describe tapping pictures, which works. The number prompts 
 
 ## If the sound stops
 
-A call, an alarm or switching apps can stop sound on iPad. If the lesson can't carry on by itself, a large play button appears. One tap repeats the current step. A stopped flight returns the tire for another throw without using a try. Try it once on the iPad during a counting model. Finish the turn and check that **Next** still opens the expected word.
+A call, an alarm or switching apps can stop sound on iPad. If the lesson can't carry on by itself, a large play button appears. One tap repeats the current step. A stopped flight returns the tire for another throw without using a try. A tap also asks the device to restart its sound, and that tap never counts as an answer. Try it once on the iPad during a counting model. Finish the turn and check that **Next** still opens the expected word.
 
 ## Watch without coaching
 
@@ -55,7 +55,7 @@ Keep observations private. A picture match can come from guessing, recognizing p
 
 ## Local development
 
-Run `python3 build.py` to assemble Showdown.html and GarageCounting5.zip with the Python standard library. Keep the existing artwork and speech files. Run these optional checks with Python Playwright and the named browsers installed, one at a time.
+Run `python3 build.py` to assemble Showdown.html and GarageCounting6.zip with the Python standard library. Keep the existing artwork and speech files. Run these optional checks with Python Playwright and the named browsers installed, one at a time.
 
 ```sh
 python3 playtest.py --installed --input tap

@@ -53,7 +53,7 @@ const reading = {
     };
   },
   drag(x, y) {
-    if (controls.left.hidden || !inside(bounds.tire, x, y)) return;
+    if (controls.left.hidden || !near(bounds.tire, x, y)) return;
     aim = null;
     return {
       move(dx, dy) {
@@ -62,7 +62,8 @@ const reading = {
         // A sideways push can drift down a little without reversing its aim.
         const pullback = dy > Math.abs(dx) / 3;
         const id = (pullback ? -dx : dx) < 0 ? 'left' : 'right';
-        aim = distance >= 35 && !controls[id].disabled ? id : null;
+        // Straight up or down points at neither gate, so it is not an answer.
+        aim = distance >= 35 && Math.abs(dx) >= 12 && !controls[id].disabled ? id : null;
         pull = { dx: dx * scale, dy: dy * scale };
       },
       cancel() {
@@ -180,10 +181,13 @@ function sling(t) {
   }
   c.restore();
   if (!flying && target) {
+    const path = (u) => [x + dx + (tx - x - dx) * u, y + dy + (ty - y - dy) * u - 176 * u * (1 - u)];
+    const [, , w, h] = bounds[target];
+    // Stop at the gate so the dots never cover its picture.
+    let end = 1;
+    while (end > 0.1 && inside([tx, ty, w + 20, h + 20], ...path(end))) end -= 0.01;
     for (let i = 1; i <= 6; i++) {
-      const u = i / 7;
-      const px = x + dx + (tx - x - dx) * u;
-      const py = y + dy + (ty - y - dy) * u - 176 * u * (1 - u);
+      const [px, py] = path((i / 6) * end);
       oval(px, py, 10, 10, navy);
       oval(px, py, 7, 7, '#fff896');
     }

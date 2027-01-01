@@ -1,6 +1,6 @@
 # Learning Garage
 
-**Row 5, step 1 · Fling and drive.** In the offline playtest, fling a tire at the matching picture or tap the gate. After counting the trucks, drive to a number from 1 to 7 and press **Stomp**. Drag the truck or tap a number to move. On a keyboard, use the arrow keys and Space for both activities.
+**Step 3, fling and drive.** In the offline playtest, fling a tire at the matching picture or tap the gate. After counting the trucks, drive to a number from 1 to 7 and press **Stomp**. Drag the truck or tap a number to move. On a keyboard, use the arrow keys and Space for both activities.
 
 Choose **Read** or **Count** to go first. After each stunt, **Next** switches subjects and the house returns to the title. Run `python3 mockup/build.py` and follow the [playtest guide](mockup/PLAYTEST.md). No hosted game or progress storage.
 

@@ -1,8 +1,8 @@
 # Roadmap and approval points
 
-**Current state — Row 5, step 1 · Fling and drive.** The [edition 5 playtest](mockup/PLAYTEST.md) keeps the alternating turns from milestone 4. Browser and device review are pending. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
+**Current state — Step 3, fling and drive.** The [edition 6 playtest](mockup/PLAYTEST.md) keeps the alternating turns from milestone 4. Browser and device review are pending. Later milestones continue under the rules in [AGENTS.md](AGENTS.md). Hosting and deployment remain separate decisions.
 
-### Row 5, step 1 review
+### What to check in fling and drive
 
 - Try *sun* and *run* by pushing the tire toward a gate, pulling back in the opposite direction and tapping. Check the dotted aim, visible letters and feedback on landing. With reduced motion, skip the flight.
 - Count each truck once. Drive from 1 past 5 to 7 without answering. Move back to 5 and press **Stomp**. Check whether the player discovers that last step with the existing recordings.

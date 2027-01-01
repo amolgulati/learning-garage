@@ -179,13 +179,17 @@ def test_game(page, url, installed=False):
         x, y = sprite_center(sprite)
         cases = ["short", "pointercancel", "second", "blur", "resize"]
         if sprite == "wheel":
-            cases.extend(["left", "right"])
+            cases.extend(["left", "right", "up", "down"])
         for case in cases:
             page.mouse.move(x, y)
             page.mouse.down()
             assert page.evaluate("!!pointer?.drag")
             if case == "short":
                 page.mouse.move(x+3, y-4)
+            elif case in ("up", "down"):
+                # A vertical drag points at neither picture, so releasing it throws nothing.
+                page.mouse.move(x + 4, y + (-90 if case == "up" else 60))
+                assert page.evaluate("!!pull && !aim"), case
             elif case in ("left", "right"):
                 dx = -150 if case == "left" else 150
                 for drift in (15, 30):

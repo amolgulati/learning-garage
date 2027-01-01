@@ -15,7 +15,7 @@ const counting = {
     if (key === ' ') return () => this.activate('stomp');
   },
   drag(x, y) {
-    if (controls.stomp.hidden || !inside(bounds.driver, x, y)) return;
+    if (controls.stomp.hidden || !near(bounds.driver, x, y)) return;
     const initial = position;
     let cancelled = false;
     return {

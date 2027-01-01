@@ -190,10 +190,16 @@ function point(event) {
 function inside([cx, cy, w, h], x, y) {
   return Math.abs(x - cx) <= w / 2 && Math.abs(y - cy) <= h / 2;
 }
+// Let a small finger land a little outside a picture it wants to drag.
+function near([cx, cy, w, h], x, y) {
+  return inside([cx, cy, w * 1.4, h * 1.4], x, y);
+}
 function playing() {
   return inLesson() && !onResume && !document.hidden && audio.state === 'running' && stalled <= 0.1;
 }
 window.addEventListener('pointerdown', (event) => {
+  // Restart suspended sound right away. This tap itself is still not an answer.
+  wakeAudio();
   fingers.add(event.pointerId);
   cancelPointer();
   if (fingers.size !== 1 || !event.isPrimary || event.button !== 0) return;
@@ -248,6 +254,7 @@ for (const [id, el] of Object.entries(controls)) {
   });
 }
 window.addEventListener('keydown', (event) => {
+  wakeAudio();
   if (event.altKey || event.ctrlKey || event.metaKey || !inLesson() || onResume) return;
   const action = turn.keys?.(event.key);
   if (!action) return;
