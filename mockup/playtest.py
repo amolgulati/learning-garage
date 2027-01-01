@@ -323,6 +323,8 @@ def check_saving(page, url):
             return data.mission.day === today() - 1 && data.mission.finished === 1
                 && !data.mission.launch && data.crew.won === 2;
         }""")
+        # Coming back to the first tab. WebKit's saved profiles don't send it the storage event.
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_function("() => state === 'start'", polling=50)
         assert page.evaluate("dayFinished() && chosen.won === 2")
         press(other, "#home")
@@ -364,7 +366,7 @@ def check_saving(page, url):
     page.get_by_text("Backup not restored.", exact=False).wait_for()
     assert page.evaluate("progress.minutes === 5 && chosen.racer === 'hero'")
     assert warning.is_visible()
-    page.evaluate("Storage.prototype.setItem = window.write")
+    page.evaluate("() => { Storage.prototype.setItem = window.write; }")
     page.get_by_label("Mission length").select_option("3")
     warning.wait_for(state="hidden")
     assert page.evaluate("JSON.parse(localStorage.getItem(saveKey)).minutes === 3")

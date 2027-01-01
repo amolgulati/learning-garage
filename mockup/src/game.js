@@ -319,8 +319,11 @@ window.addEventListener('keyup', (event) => {
   // Buttons act on Space when it lifts.
   if (wakingKeys.delete(event.key)) event.preventDefault();
 });
+window.addEventListener('focus', checkStorage);
 document.addEventListener('visibilitychange', () => {
   blurGame();
+  // Another tab may have saved meanwhile. Not every browser sends the storage event.
+  if (!document.hidden) checkStorage();
   if (!document.hidden && state === 'start' && openDay()) enter('start');
   if (!audio) return;
   if (document.hidden) audio.suspend();
