@@ -2,7 +2,69 @@ const choices = {};
 let retry, guideAfterModel, aim, pull, shot;
 const gates = ['left', 'right'];
 const throwTime = 0.34;
+// Both reading activities share aim, pointer capture, flight and interruption rules.
+const slingPlay = {
+  keys(key) {
+    if (controls.left.hidden) return;
+    const three = this.targets.length === 3;
+    if (key === 'ArrowLeft' || key === 'ArrowRight' || (three && key === 'ArrowUp')) return () => {
+      let id = key === 'ArrowLeft' ? 'left' : key === 'ArrowRight' ? 'right' : 'middle';
+      // The first horizontal arrow picks a side. Step through the middle to change sides.
+      if (three && aim && aim !== 'middle' && aim !== id) id = 'middle';
+      if (controls[id].disabled) return;
+      aim = id;
+      controls[id].focus({ preventScroll: true });
+      lastStill = '';
+    };
+    if (key === ' ') return () => {
+      const focused = document.activeElement.id;
+      fling(aim || (this.targets.includes(focused) && focused));
+    };
+  },
+  drag(x, y) {
+    if (controls.left.hidden || !near(bounds.tire, x, y)) return;
+    aim = null;
+    const three = this.targets.length === 3;
+    return {
+      move(dx, dy) {
+        const distance = Math.hypot(dx, dy);
+        const scale = Math.min(1, 55 / (distance || 1));
+        // A sideways push can drift down a little without reversing its aim.
+        const pullback = dy > Math.abs(dx) / 3;
+        const id = (pullback ? -dx : dx) < 0 ? 'left' : 'right';
+        // A vertical push or pull aims at the middle block, or neither picture.
+        const vertical = three ? Math.abs(dx) <= Math.abs(dy) * 0.45 : Math.abs(dx) < 12;
+        const target = vertical ? (three ? 'middle' : null) : id;
+        aim = distance >= 35 && target && !controls[target].disabled ? target : null;
+        pull = { dx: dx * scale, dy: dy * scale };
+      },
+      cancel() {
+        aim = pull = null;
+      },
+      end() {
+        const target = aim, from = pull;
+        this.cancel();
+        if (target) submit(() => fling(target, from));
+      },
+    };
+  },
+  recover() {
+    if (state !== 'throwing') return false;
+    // An interrupted flight never landed. Return the tire and repeat the prompt.
+    enter(shot.previous, this.prompt);
+    return true;
+  },
+  advance(t) {
+    if (pointer && !controls.left.hidden) return;
+    if (state !== 'throwing') this.advanceLesson(t);
+    else if (t >= throwTime) this.land(shot.id);
+  },
+};
+
 const reading = {
+  ...slingPlay,
+  targets: gates,
+  land: landTire,
   subject: 'reading',
   begin() {
     retry = guideAfterModel = false;
@@ -38,56 +100,8 @@ const reading = {
       enter('hint', 'hint');
     } else fling(id);
   },
-  keys(key) {
-    if (controls.left.hidden) return;
-    if (key === 'ArrowLeft' || key === 'ArrowRight') return () => {
-      const id = key === 'ArrowLeft' ? 'left' : 'right';
-      if (controls[id].disabled) return;
-      aim = id;
-      controls[id].focus({ preventScroll: true });
-      lastStill = '';
-    };
-    if (key === ' ') return () => {
-      const focused = document.activeElement.id;
-      fling(aim || (gates.includes(focused) && focused));
-    };
-  },
-  drag(x, y) {
-    if (controls.left.hidden || !near(bounds.tire, x, y)) return;
-    aim = null;
-    return {
-      move(dx, dy) {
-        const distance = Math.hypot(dx, dy);
-        const scale = Math.min(1, 55 / (distance || 1));
-        // A sideways push can drift down a little without reversing its aim.
-        const pullback = dy > Math.abs(dx) / 3;
-        const id = (pullback ? -dx : dx) < 0 ? 'left' : 'right';
-        // Straight up or down points at neither gate, so it is not an answer.
-        aim = distance >= 35 && Math.abs(dx) >= 12 && !controls[id].disabled ? id : null;
-        pull = { dx: dx * scale, dy: dy * scale };
-      },
-      cancel() {
-        aim = pull = null;
-      },
-      end() {
-        const target = aim, from = pull;
-        this.cancel();
-        if (target) submit(() => fling(target, from));
-      },
-    };
-  },
-  recover() {
-    if (state !== 'throwing') return false;
-    // An interrupted flight never landed. Return the tire and repeat the prompt.
-    enter(shot.previous, this.prompt);
-    return true;
-  },
-  advance(t) {
-    if (pointer && !controls.left.hidden) return;
+  advanceLesson(t) {
     switch (state) {
-      case 'throwing':
-        if (t >= throwTime) landTire(shot.id);
-        break;
       case 'intro':
       case 'bridge':
         enter('ask', turn.prompt);
@@ -138,7 +152,7 @@ const run = {
 function fling(id, from = { dx: 0, dy: 0 }) {
   if (!id || controls[id].disabled || controls[id].hidden) return;
   aim = null;
-  if (quiet) return landTire(id);
+  if (quiet) return turn.land(id);
   shot = { id, from, previous: state };
   enter('throwing');
 }
@@ -160,6 +174,9 @@ function sling(t) {
   const [tx, ty] = target ? bounds[target] : [x, y];
   const from = flying ? shot.from : pull;
   const dx = from?.dx || 0, dy = from?.dy || 0;
+  // A shallower arc clears the middle block on the way to either side.
+  const arc = turn.targets.length === 3 ? 48 : 176;
+  const path = (u) => [x + dx + (tx - x - dx) * u, y + dy + (ty - y - dy) * u - arc * u * (1 - u)];
   const fork = y - 46;
   shadow(x, y + 89, 145, 22);
   for (const side of [-1, 1]) {
@@ -181,7 +198,6 @@ function sling(t) {
   }
   c.restore();
   if (!flying && target) {
-    const path = (u) => [x + dx + (tx - x - dx) * u, y + dy + (ty - y - dy) * u - 176 * u * (1 - u)];
     const [, , w, h] = bounds[target];
     // Stop at the gate so the dots never cover its picture.
     let end = 1;
@@ -192,8 +208,7 @@ function sling(t) {
       oval(px, py, 7, 7, '#fff896');
     }
   }
-  sprite('wheel', x + dx + (tx - x - dx) * p, y + dy + (ty - y - dy) * p - 176 * p * (1 - p),
-    size * (1 - 0.35 * p), Math.sign(tx - x) * TAU * p);
+  sprite('wheel', ...path(p), size * (1 - 0.35 * p), Math.sign(tx - x) * TAU * p);
 }
 
 function speaker() {
@@ -336,14 +351,20 @@ function carrier(letter, x, y, size, hot) {
       6,
     );
   }
+  drawLetter(letter, x, by - size * 0.086, size / 256);
+}
+function drawLetter(letter, x, y, scale) {
   c.save();
-  c.translate(x, by - size * 0.086);
-  c.scale(size / 256, size / 256);
+  c.translate(x, y);
+  c.scale(scale, scale);
   c.lineWidth = 13;
   c.lineCap = 'round';
   c.strokeStyle = navy;
   c.stroke(new Path2D(strokes[letter]));
   c.restore();
+}
+function blendIndex(t) {
+  return t < 0.64 ? 0 : t < 1.36 ? 1 : 2;
 }
 function lesson(t) {
   background();
@@ -367,7 +388,7 @@ function lesson(t) {
     grouped = ['guide', 'open', 'natural'].includes(state) || (!moving && retry);
   const progress = grouped ? 1 : moving ? smooth(t / 1.56) : 0;
   const spread = size + (1 - progress) * 65;
-  const lit = moving ? (t < 0.64 ? 0 : t < 1.36 ? 1 : 2) : state === 'natural' ? 3 : -1;
+  const lit = moving ? blendIndex(t) : state === 'natural' ? 3 : -1;
   const center = 691;
   const lineY = road + 26;
   rect(center - spread - 40, lineY - 6, 2 * spread + 76, 12, '#91d5ff', 6);
