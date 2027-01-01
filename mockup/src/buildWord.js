@@ -59,7 +59,7 @@ function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
       controls.speaker.hidden = controls.clue.hidden = false;
       controls.clue.setAttribute('aria-label', 'Stretch the word');
       document.querySelector('#status').textContent =
-        'Build ' + word + '. ' + this.space + ' of ' + sounds.length + ' sounds placed. ' + this.prompt + ' sound?';
+        'Build ' + word + '. ' + this.space + ' of ' + (sounds.length - isSilent(word, sounds.length - 1)) + ' sounds placed. ' + this.prompt + ' sound?';
       for (const id of blocks) {
         const button = controls[id];
         button.hidden = false;

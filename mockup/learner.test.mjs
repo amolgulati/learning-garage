@@ -194,6 +194,69 @@ test('a turn says whether it counted', () => {
   assert.deepEqual(learner.report(turn, right), { levelUp: null, counted: false, right: false });
 });
 
+test('the same numbers count once a day, after a model or on another step', () => {
+  const learner = on('math', 'add-5');
+  const shown = learner.next('math');
+  learner.report(shown, right);
+  assert.equal(learner.report({ ...shown, model: false }, right).counted, false);
+  const five = { subject: 'math', skill: 'count-5', type: 'count', a: 5, b: 0, total: 5, answer: 5, key: 'count:5,0' };
+  assert.equal(learner.report(five, right).counted, true);
+  assert.equal(learner.report({ ...five, skill: 'count-10' }, right).counted, false);
+  const later = on('math', '', learner.save(), 10);
+  assert.equal(later.report(five, right).counted, false);
+  assert.equal(on('math', '', learner.save(), 11).report(five, right).counted, true);
+});
+
+test('a date far in the future in a save does not freeze progress', () => {
+  const learner = createLearner({ bank, spelling, pictures, alike, saved: { ...on('math', 'add-5').save(), day: 1e50 }, day: 50, random: seeded(1) });
+  assert.equal(learner.save().day, 50);
+});
+
+test('an older save without skipped marks does not call a passed step learned after one answer', () => {
+  const saved = on('math', 'take-5').save();
+  for (const skill of Object.values(saved.math.skills)) delete skill.skipped;
+  const learner = on('math', '', saved, 12);
+  learner.report({ ...on('math', 'add-5').next('math'), model: false, review: true }, right);
+  assert.equal(learner.summary().math.find((s) => s.id === 'add-5').state, 'skipped');
+});
+
+test('a skipped reading step needs two built words of its own', () => {
+  let saved = on('reading', 'blends').save();
+  for (let day = 11; day < 100; day++) {
+    const learner = on('reading', '', saved, day);
+    for (let i = 0; i < 5; i++) learner.report(learner.next('reading'), right);
+    saved = learner.save();
+    for (const row of learner.summary().reading) {
+      if (row.state !== 'learned' || row.id === 'first') continue;
+      const built = saved.reading.skills[row.id].tries.filter((x) => x.ok && x.key.startsWith('build'));
+      assert.ok(built.length >= 2, row.id);
+    }
+  }
+  assert.ok(on('reading', '', saved, 100).summary().reading.filter((s) => s.state === 'learned').length >= 5);
+});
+
+test('with an early gap open, nothing that builds on it comes back', () => {
+  const saved = on('reading', 'teams').save();
+  Object.assign(saved.reading.skills.first, { passed: false, skipped: false });
+  for (const skill of Object.values(saved.reading.skills)) skill.due = 0;
+  const learner = on('reading', '', saved, 40);
+  for (let i = 0; i < 30; i++) {
+    const turn = learner.next('reading');
+    assert.equal(turn.skill, 'first');
+    learner.report(turn, i % 3 ? wrong : right);
+    if (learner.save().reading.skills.first.passed) break;
+  }
+});
+
+test('a player stuck on a step still works on it about half the time', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const { log } = play((t, r) => r() < (t.skill === 'first' ? 0.95 : 0.3), { seed: seed * 23 });
+    const reading = log.filter((x) => x.turn.subject === 'reading' && x.day > 105 && !x.turn.easy);
+    const share = reading.filter((x) => x.turn.skill === 'short-a').length / reading.length;
+    assert.ok(share > 0.35, `seed ${seed}: ${share}`);
+  }
+});
+
 test('a damaged save never asks an impossible sum', () => {
   const { saved } = play(() => true, { days: 3 });
   for (const step of bank.math) {
@@ -213,9 +276,15 @@ test('a damaged save never asks an impossible sum', () => {
 test('a backup is checked before it is used', () => {
   const { saved } = play((t, r) => r() < 0.8, { days: 9 });
   assert.ok(createLearner.valid(saved));
+  assert.ok(createLearner.valid(on('reading', 'blends').save()));
+  const skill = (change) => ({ ...saved, math: { ...saved.math,
+    skills: { ...saved.math.skills, 'count-5': { ...saved.math.skills['count-5'], ...change } } } });
   for (const bad of [null, {}, { version: 1 }, { version: 1, learner: {} }, { ...saved, version: 2 }, { ...saved, reading: undefined },
     { ...saved, math: { ...saved.math, level: 99 } }, { ...saved, math: { ...saved.math, skills: {} } },
-    { ...saved, math: { ...saved.math, missed: { 'add:1,2': 'x' } } }]) assert.equal(createLearner.valid(bad), false);
+    { ...saved, math: { ...saved.math, missed: { 'add:1,2': 'x' } } }, { ...saved, day: 1e50 }, { ...saved, day: 1e6 },
+    { ...saved, math: { ...saved.math, missed: { 'take:3,9': 1 } } }, { ...saved, math: { ...saved.math, started: undefined } },
+    { ...saved, math: { ...saved.math, today: undefined } }, skill({ rested: -1 }), skill({ skipped: 'no' }), skill({ right: 1e4 }),
+    skill({ tries: [{ day: saved.day + 1, key: 'count:3,0', ok: true }] }), skill({ due: saved.day + 400 })]) assert.equal(createLearner.valid(bad), false);
 });
 
 test('a learned step comes back for review, and two bad days reopen it', () => {

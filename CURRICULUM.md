@@ -77,8 +77,8 @@ Track each skill separately. A completed adventure measures participation. Indep
 - *Finding a level.* Each subject starts at its second step. A right first try moves up one step and a miss moves down one, until the direction has changed three times or ten turns have passed.
 - *Moving up.* A step needs at least 8 tries on at least 2 days, with 9 of the last 10 right first time and without help. A player who gets the first five right, including two built words, moves on sooner. Words chosen from pictures can be guessed, so reading steps also need built words.
 - *Looking back.* About one turn in four is an older step, due after 1, 3, 7, 14 and then 30 days. A miss brings it back the next day.
-- *Making it easier.* Two misses in a row give an easier next turn. After three hard days, or a long stretch without getting better, the step rests for 4, 7 and then 14 days. Meanwhile the player goes on with other steps that don't build on it, so finding subtraction hard never blocks addition. If the step underneath was only skipped while finding a level, the game teaches that one first. Steps already learned stay learned.
-- *Skipped is not learned.* Steps passed over while finding a level are checked in later reviews, and shown as skipped until they have their own record.
+- *Making it easier.* Two misses in a row give an easier next turn. After three hard days, or a long stretch without getting better, the step rests for 4, 7 and then 14 days, or for just a day when nothing else is open. Meanwhile the player goes on with other steps that don't build on it, so finding subtraction hard never blocks addition. If the step underneath was only skipped while finding a level, the game teaches that one first. Steps already learned stay learned.
+- *Skipped is not learned.* Steps passed over while finding a level are checked in later reviews, and shown as skipped until they have their own record: five tries on two days, nearly all right, with two built words in reading.
 - A modeled turn, a hint or a second go at the same item on the same day never counts as success alone.
 
 These numbers come from simulated players. The rules below were the starting point.
