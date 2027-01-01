@@ -46,7 +46,8 @@ function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
     },
     startSpace(index) {
       this.space = index;
-      this.prompt = index === 0 ? 'first' : index + 1 < sounds.length ? 'next' : 'last';
+      const lastSound = sounds.length - (isSilent(word, sounds.length - 1) ? 2 : 1);
+      this.prompt = index === 0 ? 'first' : index < lastSound ? 'next' : 'last';
       this.row = shuffledBlocks(sets[index]);
       this.misses = 0;
       aim = pull = shot = this.hit = null;
@@ -123,12 +124,19 @@ function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
           break;
         case 'placing':
           if (t < dropTime) break;
-          if (this.space + 1 < sounds.length) this.startSpace(this.space + 1);
+          // A silent e has no sound to ask for. It drops in by itself.
+          if (!firstOnly && this.space + 2 === sounds.length && isSilent(word, this.space + 1)) {
+            this.space = sounds.length;
+            enter('quietLetter', 'quietE');
+          } else if (this.space + 1 < sounds.length) this.startSpace(this.space + 1);
           else {
             this.space++;
             if (firstOnly) enter('built', 'gotSound');
             else enter('blend', slow);
           }
+          break;
+        case 'quietLetter':
+          enter('blend', slow);
           break;
         case 'blend':
           enter('natural', spoken);
@@ -159,7 +167,8 @@ function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
       // Five spaces still fit beside the picture.
       const slotX = i => 504 + i * 136;
       for (let i = 0; i < sounds.length; i++) {
-        const lit = full && (state !== 'blend' || blendIndex(t, starts) === i);
+        const lit = full && (state === 'quietLetter' ? i === sounds.length - 1
+          : state !== 'blend' || blendIndex(t, starts) === i);
         letterSpace(slotX(i), top, i < this.space ? sounds[i] : '', i === this.space, lit);
       }
       if (full) return;

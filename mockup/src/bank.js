@@ -38,17 +38,18 @@ const bank = {
     },
   ],
   math: [
-    // kind says what happens in the story. max is the largest total.
+    // kind says what happens in the story. max is the largest total. after names the steps it builds on,
+    // so a player who finds taking away hard can still go on with adding.
     { id: 'count-5', label: 'Count up to 5', kind: 'count', min: 2, max: 5 },
-    { id: 'count-10', label: 'Count up to 10', kind: 'count', min: 5, max: 10 },
-    { id: 'add-5', label: 'Add within 5', kind: 'add', min: 2, max: 5 },
-    { id: 'take-5', label: 'Take away within 5', kind: 'take', min: 2, max: 5 },
-    { id: 'add-10', label: 'Add within 10', kind: 'add', min: 6, max: 10 },
-    { id: 'take-10', label: 'Take away within 10', kind: 'take', min: 6, max: 10 },
-    { id: 'make-10', label: 'Find how many more make 10', kind: 'ten', min: 10, max: 10 },
-    { id: 'teens', label: 'Build 11 to 19 from ten and some more', kind: 'teen', min: 11, max: 19 },
-    { id: 'add-20', label: 'Add within 20', kind: 'add', min: 11, max: 20 },
-    { id: 'take-20', label: 'Take away within 20', kind: 'take', min: 11, max: 20 },
+    { id: 'count-10', label: 'Count up to 10', kind: 'count', min: 5, max: 10, after: ['count-5'] },
+    { id: 'add-5', label: 'Add within 5', kind: 'add', min: 2, max: 5, after: ['count-5'] },
+    { id: 'take-5', label: 'Take away within 5', kind: 'take', min: 2, max: 5, after: ['add-5'] },
+    { id: 'add-10', label: 'Add within 10', kind: 'add', min: 6, max: 10, after: ['add-5', 'count-10'] },
+    { id: 'take-10', label: 'Take away within 10', kind: 'take', min: 6, max: 10, after: ['take-5', 'count-10'] },
+    { id: 'make-10', label: 'Find how many more make 10', kind: 'ten', min: 10, max: 10, after: ['add-10'] },
+    { id: 'teens', label: 'Build 11 to 19 from ten and some more', kind: 'teen', min: 11, max: 19, after: ['count-10'] },
+    { id: 'add-20', label: 'Add within 20', kind: 'add', min: 11, max: 20, after: ['add-10', 'teens'] },
+    { id: 'take-20', label: 'Take away within 20', kind: 'take', min: 11, max: 20, after: ['take-10', 'teens'] },
   ],
 };
 // Spellings that stay together on one truck. Every other letter gets its own.
