@@ -35,6 +35,18 @@ function validPlan(plan) {
     return answer === total && (type === 'add' || (type === 'teen' && a === 10));
   }
   if (!step.turns.includes(type) || !step.words.includes(word) || key !== type + ':' + word) return false;
+  if (type === 'sentence') {
+    // Each wrong picture differs from the sentence in exactly one part.
+    const mine = partsOf(word), known = bank.reading.filter(s => s.turns[0] === 'sentence').flatMap(s => s.words).map(partsOf);
+    return Array.isArray(others) && others.length === 2 && others[0] !== others[1] && others.every(other => {
+      if (typeof other !== 'string') return false;
+      const parts = partsOf(other), changed = ['who', 'place', 'thing'].filter(k => parts[k] !== mine[k]);
+      return sceneOf(parts) === other && changed.length === 1 && mine[changed[0]] && parts[changed[0]]
+        && known.some(x => x[changed[0]] && x[changed[0]] === parts[changed[0]])
+        && (!parts.place || known.some(x => x.place === parts.place && x.where === parts.where))
+        && !alikeInScenes.some(group => group.includes(parts[changed[0]]) && group.includes(mine[changed[0]]));
+    });
+  }
   if (type === 'picture') {
     if (!Array.isArray(others) || ![1, 2].includes(others.length)) return false;
     const pictures = [word, ...others];
@@ -62,8 +74,7 @@ function validLine(x) {
 function validBackup(data) {
   const m = data?.mission, crew = data?.crew;
   if (data?.version !== 1 || !whole(data.revision, Number.MAX_SAFE_INTEGER) || !whole(data.ahead)
-    || ![3, 5, 8].includes(data.minutes) || !crew || !whole(crew.won, collection.length - 2)
-    || ['racer', 'ride'].some(k => crewFrom(crew)[k] !== crew[k])) return false;
+    || ![3, 5, 8].includes(data.minutes) || !validCrew(crew)) return false;
   if (!m || !whole(m.day) || !m.day || data.ahead > m.day || !whole(m.turns, 100) || !seconds(m.seconds)
     || !whole(m.allowed, 99) || !m.allowed || !whole(m.finished, m.allowed)
     || !['reading', 'math'].includes(m.subject) || !Number.isFinite(m.left) || m.left < 0 || m.left > 1
@@ -98,6 +109,7 @@ function loadProgress() {
 function startProgress(saved, oldCrew) {
   const m = saved?.mission || {};
   const log = Array.isArray(saved?.log) ? saved.log : [];
+  const previous = chosen;
   chosen = crewFrom(saved?.crew ?? oldCrew);
   progress = {
     version: 1, revision: whole(saved?.revision, Number.MAX_SAFE_INTEGER) ? saved.revision : 0,
@@ -122,6 +134,7 @@ function startProgress(saved, oldCrew) {
     if (!mission.launch && validPending(m.pending, mission)) mission.pending = m.pending;
   }
   openDay(true);
+  if (previous && previous.place !== chosen.place) paintArena();
 }
 
 const dayFinished = () => progress.mission.finished >= progress.mission.allowed;
@@ -225,6 +238,7 @@ function saveProgress(replacement = null) {
 
 function turnFor(plan) {
   const { type, word, others, blocks: rows, model } = plan;
+  if (type === 'sentence') return readSentence({ word, others, model });
   if (type === 'picture') {
     const tip = plan.skill === 'pairs' ? 'pairSound' : plan.skill === 'silent-e' ? 'quietE' : undefined;
     return readWord({ word, others, model, tip });
@@ -257,8 +271,8 @@ function turnsLeft() {
   const { turns, seconds } = progress.mission;
   // Reserve the showdown introduction, counts, flight, prize and closing scenes.
   // Allow eight seconds to play with the slime, with no limit on actual play.
-  const prize = collection[chosen.won + 2];
-  const reveal = prize ? lengths[prize.side ? 'whatRide' : 'whoJoins'] + Math.max(2.4, lengths[prize.id] + 0.4) : 0;
+  const prize = nextPrize();
+  const reveal = lengths[prize.prompt] + revealTime(lengths[prize.clip]);
   const scenes = ['showdown', 'gooLast', 'gooBye', 'saved', 'allDone'];
   const closing = scenes.reduce((sum, clip) => sum + lengths[clip] + 0.25, 0);
   const launch = ['pump', ...powerUp.counts, 'pull'].reduce((sum, clip) => sum + lengths[clip], 6.57);
@@ -269,7 +283,7 @@ function turnsLeft() {
 }
 
 function startMission() {
-  askedToFling = false;
+  askedToFling = askedToRead = false;
   const mission = progress.mission;
   const fresh = !mission.turns && !mission.pending;
   const known = progress.log.length > 0;
@@ -299,6 +313,8 @@ function beginTurn() {
     Object.assign(turn.result, saved.result);
     turn.misses = saved.misses;
     if (plan.type === 'picture') retry = !turn.result.first;
+    // Hearing one word still leaves a second try.
+    if (plan.type === 'sentence') retry = turn.misses > 0;
     if (turn.misses >= 2 || (!turn.row && turn.result.guided)) {
       turn.result.guided = true;
       if (turn.subject === 'math') turn.showCount();

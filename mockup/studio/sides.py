@@ -1,9 +1,9 @@
 """Side views of the unlockable vehicles for the stunt, without wheels so the game can spin them.
-Run from the repository root: python prototype/studio/sides.py dino star lavat thunder wheel"""
+Run from the repository root: python mockup/studio/sides.py dino star lavat thunder wheel"""
 import sys
 picked = [a for a in sys.argv[1:] if a != '--fast']
 sys.argv = sys.argv[:1] + [a for a in sys.argv[1:] if a == '--fast']
-src = open('prototype/studio/vehicles.py').read().split('spec=')[0]
+src = open('mockup/studio/vehicles.py').read().split('spec=')[0]
 exec(src)
 def wheel(*a): pass  # The truck's wheel picture already fits these.
 def only_body():

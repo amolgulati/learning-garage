@@ -50,13 +50,13 @@ function resize() {
   bounds.clue = [94, H * 0.58, 117, 117];
   turn?.layout?.();
   for (const id in controls) if (bounds[id]) place(controls[id], bounds[id]);
-  stadium();
+  paintArena();
 }
 const buttons = { start: 'Play', ready: 'Launch', end: 'Next' };
 function enter(next, clip) {
   // An automatic hint offer belongs to the same wait for an answer.
   if (next !== 'offer' && clip !== 'bulb') countTime();
-  if (['hint', 'help', 'miss', 'stretch', 'recount', 'guide', 'block'].includes(next)) rememberTurn();
+  if (['hint', 'help', 'miss', 'stretch', 'recount', 'guide', 'block', 'word'].includes(next)) rememberTurn();
   cancelPointer();
   pending.length = 0;
   state = next;
@@ -159,7 +159,8 @@ function watchAudio() {
   if (stalled > 1.5) pause(recover);
 }
 function drawPaused() {
-  background();
+  if (state === 'mystery') rect(0, 0, W, H, '#3341b8');
+  else background();
   rect(0, 0, W, H, '#101d50b0');
   const x = 640, y = H / 2 + (pressed === 'resume' ? 8 : 0);
   oval(x, y + 10, 150, 150, navy);
@@ -354,7 +355,8 @@ function frame() {
   // Avoid repainting a still lesson on every display refresh.
   const still = inLesson() && turn.still?.(t);
   const key = still ? state + pressed : '';
-  if (key && lastStill === key) {
+  // Hold the last race frame while the new prize is being saved.
+  if ((state === 'race' && dayFinished()) || (key && lastStill === key)) {
     requestAnimationFrame(frame);
     return;
   }
