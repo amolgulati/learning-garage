@@ -7,6 +7,7 @@ const standing = ['carrier', 'wheel', 'duck', 'frog', 'crab', 'fish', 'chick', '
 let learner, progress, missionLast = false, currentPlan = null;
 let scenes = [], sceneIndex = 0, afterScenes, levelName = '';
 let lastRead, saveFailed = false, saving = Promise.resolve();
+let cancelRestore, lockTimedOut = false;
 let timedFrom = null, ending = false;
 
 function today(now = new Date()) {
@@ -153,10 +154,8 @@ function syncProgress() {
   lastRead = raw;
   timedFrom = null;
   if (voice) voice.stop();
-  report.hidden = true;
-  report.replaceChildren();
   startProgress(saved);
-  goHome();
+  closeReport();
 }
 function checkStorage() {
   try { syncProgress(); } catch { saveFailed = true; }
@@ -166,6 +165,7 @@ window.addEventListener('storage', event => {
 });
 
 function saveProgress(replacement = null) {
+  cancelRestore?.();
   const owner = progress, { revision } = progress;
   if (!replacement) progress.learner = learner.save();
   const write = () => {
@@ -186,29 +186,40 @@ function saveProgress(replacement = null) {
     else progress.revision = record.revision;
     return true;
   };
-  // Serialize simultaneous writers where Web Locks are available. Older browsers
-  // still compare the entire record, including its revision, before every write.
-  saving = (async () => {
-    let ran = false;
-    const once = () => {
-      if (ran) return false; // A late lock must not write again after the fallback.
-      ran = true;
-      return write();
+  // The write is synchronous. Let play continue as soon as it finishes, even
+  // if the browser never settles the lock request.
+  saving = new Promise(resolve => {
+    let done = false, timer;
+    const finish = (cancelled = false) => {
+      if (done) return false;
+      done = true;
+      clearTimeout(timer);
+      if (replacement) cancelRestore = null;
+      let saved = false;
+      try { saved = !cancelled && write(); } catch { saveFailed = true; }
+      resolve(saved);
+      return saved;
     };
+    const once = () => finish();
     try {
-      try {
-        const locks = globalThis.navigator?.locks;
-        return locks ? await locks.request(saveKey, once) : once();
-      } catch (error) {
-        // The browser may refuse the lock itself, perhaps in a local file. Save without it.
-        if (ran) throw error;
-        return once();
-      }
+      const locks = globalThis.navigator?.locks;
+      if (!locks || lockTimedOut) return once();
+      const controller = new AbortController();
+      if (replacement) cancelRestore = () => {
+        finish(true);
+        controller.abort();
+      };
+      // Give other tabs a short turn. Don't pay the same delay on every hint.
+      timer = setTimeout(() => {
+        lockTimedOut = true;
+        controller.abort();
+        once();
+      }, 250);
+      locks.request(saveKey, { signal: controller.signal }, once).catch(once);
     } catch {
-      saveFailed = true;
-      return false;
+      once(); // The browser may refuse locks, particularly in a local file.
     }
-  })();
+  });
   return saving;
 }
 

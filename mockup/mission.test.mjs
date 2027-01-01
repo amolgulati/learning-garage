@@ -43,7 +43,8 @@ function open(store, seed = 7) {
   };
   const math = Object.create(Math);
   math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
-  return load({navigator: {locks: store.locks}}, document, { addEventListener() {} }, store, lengths, marks, images, math);
+  const window = { addEventListener(name, action) { this[name] = action; } };
+  return load({navigator: {locks: store.locks}}, document, window, store, lengths, marks, images, math);
 }
 
 // Delay each answer from the time its buttons appear. Let every scene play.
@@ -237,7 +238,7 @@ test('two tabs finishing together can commit only one award', async () => {
   let queue = Promise.resolve(), writes = 0;
   const write = store.setItem;
   store.setItem = (key, value) => { writes++; write(key, value); };
-  store.locks = { request(key, action) {
+  store.locks = { request(key, options, action) {
     assert.equal(key, 'garage.learning.1');
     queue = queue.then(action);
     return queue;
@@ -262,7 +263,7 @@ test('a browser that refuses the lock still saves, and a full disk is still repo
   }
   const store = storage();
   let tries = 0;
-  store.locks = { request: async (key, action) => action() };
+  store.locks = { request: async (key, options, action) => action() };
   store.setItem = () => { tries++; throw Error('Full'); };
   const run = open(store);
   assert.equal(await run('missionDone(); saving'), false);
@@ -273,20 +274,119 @@ test('a browser that refuses the lock still saves, and a full disk is still repo
 test('a restore that waited cannot replace a mission finished since, and a late lock cannot write twice', async () => {
   const store = storage();
   let refuse, late;
-  store.locks = { request: async (key, action) => action() };
+  store.locks = { request: async (key, options, action) => action() };
   const run = open(store);
   await run('saveProgress()');
   store.locks.request = () => new Promise((_, reject) => { refuse = reject; });
   const waiting = run('saveProgress(JSON.parse(localStorage.getItem(saveKey)))');
-  store.locks.request = async (key, action) => action();
+  store.locks.request = async (key, options, action) => action();
   await run('missionDone()');
   refuse(Error('Denied'));
   assert.equal(await waiting, false);
   assert.equal(store.record().mission.finished, 1);
   assert.equal(store.record().crew.won, 1);
-  store.locks.request = (key, action) => { late = action; return Promise.reject(Error('Denied')); };
+  store.locks.request = (key, options, action) => { late = action; return Promise.reject(Error('Denied')); };
   assert.equal(await run('saveProgress()'), true);
   const { revision } = store.record();
   assert.equal(late(), false);
   assert.equal(store.record().revision, revision);
+});
+
+// Hold the lock callbacks so the test can grant them in either order.
+function delayedSaves() {
+  const store = storage(), grants = [], signals = [];
+  store.locks = { request(key, ...args) {
+    signals.push(args[0].signal);
+    return new Promise(resolve => {
+      grants.push(() => resolve(args.at(-1)()));
+    });
+  } };
+  return { store, grants, signals, run: open(store) };
+}
+
+test('requesting a mission save cancels the restore even before the new write runs', async () => {
+  const { store, grants, run } = delayedSaves();
+  const restore = run('saveProgress({...progress, minutes: 8})');
+  const finish = run("enter('race'); missionDone()");
+  grants[0]();
+  grants[1]();
+  await finish;
+  assert.equal(await restore, false);
+  assert.equal(store.record().mission.finished, 1);
+  assert.equal(store.record().crew.won, 1);
+  assert.ok(run("state === 'mystery' && chosen.won === 1 && progress.minutes === 5"));
+});
+
+test('closing the report cancels a waiting restore even if the report opens again', async () => {
+  for (const close of ['closeReport()', 'window.pagehide()', 'checkStorage()']) {
+    const { store, grants, signals, run } = delayedSaves();
+    const restore = run('report.hidden = false; saveProgress({...progress, minutes: 8})');
+    if (close === 'checkStorage()') {
+      store.setItem('garage.learning.1', run('JSON.stringify({...progress, revision: 1})'));
+    }
+    const before = store.getItem('garage.learning.1');
+    run(close + '; report.hidden = false');
+    grants[0]();
+    assert.equal(await restore, false);
+    assert.ok(signals[0].aborted);
+    assert.equal(store.getItem('garage.learning.1'), before);
+    assert.equal(run('progress.minutes'), 5);
+  }
+});
+
+test('the restore confirmation explains a newer save whichever request came first', async () => {
+  for (const restoreFirst of [false, true]) {
+    const { store, grants, run } = delayedSaves();
+    // Use the real confirmation actions with a minimal page and capture its next status.
+    const confirm = run(`const actions = {};
+      make = () => ({ append() {}, setAttribute() {}, addEventListener() {}, after() {},
+        querySelector(id) { if (id === 'button') return { focus() {} }; } });
+      button = (label, click) => { actions[label] = click; };
+      showReport();
+      actions['Restore from this text']();
+      showReport = note => { report.note = note; };
+      actions['Replace it']`);
+    const save = () => run('progress.minutes = 3; saveProgress()');
+    const [first, second] = restoreFirst ? [confirm(), save()] : [save(), confirm()];
+    grants[0]();
+    await Promise.resolve();
+    grants[1]();
+    await Promise.all([first, second]);
+    assert.equal(store.record().revision, 1);
+    assert.equal(store.record().minutes, 3);
+    assert.match(run('report.note'), /newer progress.*try again/i);
+  }
+});
+
+test('a silent lock cannot stall Launch or delay every later save', { timeout: 1500 }, async () => {
+  const { store, grants, signals, run } = delayedSaves();
+  await run('beginTurn(); turn.activate("clue"); ready()');
+  assert.equal(run('state'), 'ready');
+  const requests = grants.length;
+  await run('progress.minutes = 8; saveProgress()');
+  await run('progress.minutes = 3; saveProgress()');
+  await run("enter('race'); missionDone()");
+  assert.equal(grants.length, requests);
+  assert.ok(requests > 0 && signals.every(signal => signal.aborted));
+  assert.equal(run('state'), 'mystery');
+  const saved = store.record();
+  assert.equal(saved.minutes, 3);
+  assert.equal(saved.mission.finished, 1);
+  assert.equal(saved.crew.won, 1);
+  for (const grant of grants) grant();
+  assert.deepEqual(store.record(), saved);
+});
+
+test('a lock that runs the write but never settles reports the disk result once', { timeout: 1500 }, async () => {
+  const store = storage();
+  store.locks = { request(key, ...args) {
+    args.at(-1)();
+    return new Promise(() => {});
+  } };
+  const run = open(store);
+  await run("enter('race'); missionDone()");
+  assert.equal(await run('saving'), true);
+  assert.equal(run('state'), 'mystery');
+  assert.equal(store.record().revision, 1);
+  assert.equal(store.record().crew.won, 1);
 });
