@@ -2,7 +2,7 @@
 
 An offline game for early readers and counters. One mission a day, about 5 to 10 minutes.
 
-Dr. Goo's machine is covering the stadium in slime. The player reads and builds words, counts, adds and takes away. Each answer launches a monster truck stunt and weakens the machine. At the end they pump up their ride, smash the slime and win a new racer or vehicle.
+Dr. Goo's machine is covering the stadium in slime. The player reads words and short sentences, builds words, counts, adds and takes away. Each answer launches a monster truck stunt and weakens the machine. At the end they pump up their ride, smash the slime and win a new racer, vehicle or place to race.
 
 **It adjusts to the player.** The first turns find a starting level. After that, most turns practice the current step and some bring back older ones after 1, 3, 7, 14 and 30 days. A step opens the next one only after right answers without help on different days. Reading has 11 steps, with 67 words and 40 short sentences. Math has 10 steps, up to 20.
 
