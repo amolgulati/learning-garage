@@ -37,7 +37,7 @@ function closeReport() {
   report.replaceChildren();
   goHome();
 }
-const dayName = (day) => new Date(day * 864e5).toLocaleDateString(undefined,
+const dayName = (day) => new Date((day - progress.ahead) * 864e5).toLocaleDateString(undefined,
   { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 function nextIdea(summary) {
@@ -53,7 +53,7 @@ function nextIdea(summary) {
 
 function showReport(note = '') {
   const summary = learner.summary();
-  const day = Math.max(today(), progress.mission.day);
+  const day = progress.mission.day;
   const week = progress.log.filter((x) => x.day > day - 7);
   const sum = (key) => week.reduce((n, x) => n + x[key], 0);
   const page = make('article', '', make('h1', 'For grown-ups'));

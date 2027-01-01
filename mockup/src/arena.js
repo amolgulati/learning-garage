@@ -158,7 +158,7 @@ function opening(t) {
   puddle(1190, H * 0.91, 421, 101);
   puddle(1063, H * 0.731, 272, 69);
   puddle(654, H * 0.86, 224, 49);
-  drGoo(1120, H * 0.185 + 7 * Math.sin(t * 2), 210, t);
+  drGoo(1040, H * 0.175 + 7 * Math.sin(t * 2), 210, t);
   const width = Math.min(804, H * 0.999),
     x = 861,
     y = H * 0.845 - width * 0.326;

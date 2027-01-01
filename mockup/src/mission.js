@@ -30,6 +30,8 @@ function startProgress(saved) {
   progress = {
     version: 1,
     learner: saved?.learner ?? null,
+    // Days added after the device's date was once set too far ahead.
+    ahead: Math.round(number(saved?.ahead, 0, 1e6, 0)),
     minutes: [3, 5, 8].includes(saved?.minutes) ? saved.minutes : 5,
     mission: {
       day: number(mission?.day, 0, 1e6, 0), turns: number(mission?.turns, 0, 99, 0),
@@ -44,7 +46,10 @@ function startProgress(saved) {
 }
 // Start today's page, unless it is open already. Learning carries over. The mission doesn't.
 function openDay() {
-  const day = Math.max(today(), progress.mission.day);
+  // A date far in the future must not use up every mission until then. Carry on counting from it.
+  const jump = progress.mission.day - (today() + progress.ahead);
+  if (jump > 1) progress.ahead += jump + 1;
+  const day = Math.max(today() + progress.ahead, progress.mission.day);
   learner = createLearner({
     bank, spelling, alike, pictures: Object.keys(images), saved: progress.learner, day,
   });
@@ -72,6 +77,9 @@ function planTurn() {
   const { subject } = progress.mission;
   const plan = learner.next(subject, { easy: missionLast });
   currentPlan = plan;
+  return turnFor(plan);
+}
+function turnFor(plan) {
   const { type, word, others, blocks: rows, model } = plan;
   if (type === 'picture') {
     const tip = plan.skill === 'pairs' ? 'pairSound' : plan.skill === 'silent-e' ? 'quietE' : undefined;

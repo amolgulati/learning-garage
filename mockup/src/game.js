@@ -258,6 +258,8 @@ for (const [id, el] of Object.entries(controls)) {
     // Native keyboard and accessibility clicks have no pointer tap to match.
     if (el.hidden || el.disabled || fingers.size || (event.detail && released !== id)) return;
     released = '';
+    // Holding needs a pointer. Keyboards and screen readers open the question directly.
+    if (id === 'grownups' && !event.detail) return askGrownUp();
     activate(id);
   });
 }
