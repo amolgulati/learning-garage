@@ -96,6 +96,8 @@ function numberStory({ type, a, b, total, answer, hidden = false, thing = 'carri
       this.park();
     },
     park() {
+      // The page can be laid out before this turn has begun.
+      position = Math.min(to, Math.max(from, position));
       const [x, y, , h] = bounds[road[position - from]];
       const w = Math.min(H * 0.188, 190);
       bounds.driver = [x, y - h / 2 - w * 0.375 - 6, w, w * 0.75];

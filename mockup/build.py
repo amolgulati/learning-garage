@@ -37,7 +37,7 @@ if missing:
 
 code = "\n".join(read(name + ".js") for name in (
     "art", "arena", "sound", "bank", "learner", "lesson", "buildWord", "count", "race",
-    "mission", "report", "game"
+    "mission", "report", "crewStandIn", "game"
 ))
 html = (
     read("shell.html")
