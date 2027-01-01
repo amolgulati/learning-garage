@@ -14,7 +14,10 @@ function shuffledBlocks(letters) {
 // `blocks` offers three choices for each sound. `slow` names the stretched clip and `times` says when
 // each sound starts in it. With `model`, the robot stretches the word once before the first try.
 // `result` records the support used: no miss or hint at all, any hint, and any guided block.
-function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
+// `firstOnly` asks for just the first sound of a spoken word. Nothing is blended.
+function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
+  const slow = 's_' + word, spoken = 'w_' + word, times = marks[word];
+  const sounds = firstOnly ? spelling(word).slice(0, 1) : spelling(word);
   return {
     ...slingPlay,
     subject: 'reading', word, targets: blocks,
@@ -34,7 +37,7 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
       this.row = shuffledBlocks(sets[index]);
       this.misses = 0;
       aim = pull = shot = this.hit = null;
-      if (index === 0) enter('build', 'build');
+      if (index === 0) enter('build', firstOnly ? 'hearFirst' : 'build');
       else enter('block', this.prompt);
     },
     controls() {
@@ -82,7 +85,7 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
     advanceLesson(t) {
       switch (state) {
         case 'build':
-          enter('nameWord', word);
+          enter('nameWord', spoken);
           break;
         case 'nameWord':
           if (model) enter('showWord', slow);
@@ -95,14 +98,14 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
           if (t >= Math.max(8, duration + 5)) enter('offer', 'bulb');
           break;
         case 'repeatQuestion':
-          enter('repeatWord', word);
+          enter('repeatWord', spoken);
           break;
         case 'repeatWord':
         case 'stretch':
         case 'miss':
           if (this.misses === 2) {
             this.result.guided = true;
-            enter('guide', state === 'miss' ? 'bright' : undefined);
+            enter('guide', state === 'miss' ? (firstOnly ? 'hitLetter' : 'bright') : undefined);
           } else enter('retry');
           break;
         case 'placing':
@@ -110,11 +113,12 @@ function buildWord({ word, slow, sounds, blocks: sets, times, model = false }) {
           if (this.space + 1 < sounds.length) this.startSpace(this.space + 1);
           else {
             this.space++;
-            enter('blend', slow);
+            if (firstOnly) enter('built', 'gotSound');
+            else enter('blend', slow);
           }
           break;
         case 'blend':
-          enter('natural', word);
+          enter('natural', spoken);
           break;
         case 'natural':
           enter('built', 'built');
@@ -196,7 +200,7 @@ function letterBlock(id, letter, lit, wobble) {
   rect(-71, -71, 142, 142, lit ? '#ffa20b' : '#a42c64', 21);
   rect(-71, -71, 142, 132, lit ? '#ffe442' : gradient(-71, 132, '#ffb2bd', '#ff6188'), 21);
   rect(-63, -63, 126, 116, '#0000', 15, '#fff8', 4);
-  drawLetter(letter, 0, -5, 1.22);
+  drawLetter(letter, 0, -5, 1.08);
   c.restore();
 }
 
@@ -214,5 +218,5 @@ function dropLetter(letter, x, y, tx, ty, p) {
   const v = clamp((p - 0.32) / 0.68);
   const cx = x + (tx - x) * u, cy = y + (ty - y) * v * (1 + 2.2 * (1 - v));
   rect(cx - 52, cy - 52, 104, 104, '#ffe442', 16);
-  drawLetter(letter, cx, cy, 1.22 - p * 0.22);
+  drawLetter(letter, cx, cy, 1.08 - p * 0.08);
 }
