@@ -157,7 +157,7 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
 
   // Change one part of a scene each time, so every word has to be read.
   function otherScenes(index, scene) {
-    const mine = partsOf(scene), clash = (a, b) => a === b || alike.some((group) => group.includes(a) && group.includes(b));
+    const mine = partsOf(scene), clash = (a, b) => a === b || alikeInScenes.some((group) => group.includes(a) && group.includes(b));
     const known = bank.reading.slice(0, index + 1).filter(isScenes).flatMap(wordsIn).map(partsOf);
     const changes = { who: [], place: [], thing: [] };
     for (const part of Object.keys(changes)) {
@@ -435,8 +435,8 @@ function createLearner({ bank, spelling, pictures, alike = [], saved = null, day
     const hardToday = me.today.n >= 2 && me.today.ok / me.today.n < 0.5;
     const skill = skillOf(subject, me.level);
     const stuck = skill.tries.length >= (skill.rested ? 9 : 14) && successes({ tries: skill.tries.slice(-9) }) <= 5
-      // Steadily nearly there is stuck too, once it has gone on this long.
-      || skill.tries.length >= (skill.rested ? 18 : 24);
+      // Steadily nearly there is stuck too, once it has gone on this long without a good run.
+      || (skill.tries.length >= (skill.rested ? 18 : 24) && !skill.tries.slice(-5).every((x) => x.ok));
     if (((me.hard >= 2 && hardToday) || stuck) && me.level > 0) {
       // A step that was only skipped may be the real gap, so work on that first. Learned steps stay
       // learned: the hard one rests while the player goes on with something else or looks back.

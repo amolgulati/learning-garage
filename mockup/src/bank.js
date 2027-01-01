@@ -102,8 +102,7 @@ const alike = [
   'hen chick duck'.split(' '),
   'map rug'.split(' '),
   'web bug moth'.split(' '),
-  'bug snail'.split(' '),
-  'web net fan'.split(' '),
+  'web net'.split(' '),
   'cat fox'.split(' '),
   'dog fox'.split(' '),
   'ship boat'.split(' '),
@@ -116,3 +115,5 @@ const alike = [
   'bag box'.split(' '),
   'pin pen'.split(' '),
 ];
+// Small parts of a scene are easier to mix up. Saved picture turns never used these pairs.
+const alikeInScenes = [...alike, ['bug', 'snail'], ['fan', 'net']];

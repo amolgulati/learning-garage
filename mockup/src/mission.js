@@ -44,7 +44,7 @@ function validPlan(plan) {
       return sceneOf(parts) === other && changed.length === 1 && mine[changed[0]] && parts[changed[0]]
         && known.some(x => x[changed[0]] && x[changed[0]] === parts[changed[0]])
         && (!parts.place || known.some(x => x.place === parts.place && x.where === parts.where))
-        && !alike.some(group => group.includes(parts[changed[0]]) && group.includes(mine[changed[0]]));
+        && !alikeInScenes.some(group => group.includes(parts[changed[0]]) && group.includes(mine[changed[0]]));
     });
   }
   if (type === 'picture') {
