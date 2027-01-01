@@ -309,6 +309,8 @@ def test_game(page, url, installed=False):
             return seen.size === 6;
         }""")
         assert page.evaluate("Object.keys(clips).length === 30 && audio.state === 'running'")
+        # Dr. Goo finishes speaking before the finish chime.
+        assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
         assert requests == [url], requests
         assert not errors, errors
         print("PASS. Counted once per truck, replay, help, retry, guidance, two launches, no extra requests.")
