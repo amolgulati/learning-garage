@@ -154,7 +154,7 @@ function buildWord({ word, blocks: sets, model = false, firstOnly = false }) {
       rect(263, top - 78, 156, 156, '#effcff', 34, navy, 7);
       sprite(word, 341, top, 133);
       const full = this.space === sounds.length;
-      const starts = times || sounds.map((_, i) => (i * duration) / sounds.length);
+      const starts = times ? lightTimes(word) : sounds.map((_, i) => (i * duration) / sounds.length);
       const placing = state === 'placing';
       // Five spaces still fit beside the picture.
       const slotX = i => 504 + i * 136;
