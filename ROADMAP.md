@@ -8,7 +8,7 @@
 | Tune the level and length from real play | The rules are tested with simulated players. Real ones will differ. |
 | Listen to every recorded word | Speech recognition checked them. A person should too. |
 | Longer stories | Reading goes up to two sentences that belong together. |
-| More prizes and places | The collection is complete after eight missions. |
+| More to win | There are 28 missions of racers, rides and places. After that come gold versions, then trophies. |
 | Printable reports | The grown-up page covers the last seven days. |
 
 ## Step 1 · Plan
