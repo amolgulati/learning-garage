@@ -177,6 +177,11 @@ function track(camera) {
     if (i % 3 === 1) puddle(i * 240, 7, 224, 48);
   }
 }
+function racerPortrait(racer, x, y) {
+  oval(x, y + 3, 81, 81, navy);
+  oval(x, y, 75, 75, gradient(y - 75, 150, '#fff', '#69deff'));
+  sprite(racer.picture, x, y, 133);
+}
 function race(t, { ordinary = true } = {}) {
   const ride = selected(chosen.ride);
   if (state === 'end' || (quiet && state === 'race')) t = 7;
@@ -237,9 +242,7 @@ function race(t, { ordinary = true } = {}) {
   if (!ordinary && !quiet) burst(t - crash, 1990, -229, 95, 'slime');
   c.restore();
   if (after > 0 && !quiet) confetti(after);
-  oval(96, 99, 81, 81, navy);
-  oval(96, 96, 75, 75, gradient(21, 150, '#fff', '#69deff'));
-  sprite(selected(chosen.racer).picture, 96, 96, 133);
+  racerPortrait(selected(chosen.racer), 96, 96);
   if (state === 'ready') {
     sprite('bot', 1150, H * 0.214, 180, -0.15);
     action('LAUNCH', clock());

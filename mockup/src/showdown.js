@@ -8,7 +8,83 @@ function showdown() {
 }
 
 function missionDone() {
-  missionFinished();
+  if (state === 'mystery' || state === 'reveal') return;
+  // Keep the finishing racer in the corner, even when the prize is a new racer.
+  const racer = selected(chosen.racer), lesson = turn;
+  const item = earnItem();
+  if (!item) return missionFinished();
+
+  // Recovery re-enters only the interrupted audio step, never the award above.
+  turn = {
+    controls() {
+      controls.home.hidden = false;
+      document.querySelector('#status').textContent = state === 'reveal' ? item.name
+        : item.side ? 'What ride is in the garage?' : 'Who is joining the crew?';
+    },
+    advance(t) {
+      if (state === 'mystery') enter('reveal', item.id);
+      else if (t >= Math.max(2.4, duration + 0.4)) {
+        turn = lesson;
+        missionFinished();
+      }
+    },
+    draw(t) {
+      drawPrize(item, racer, t);
+    },
+  };
+  enter('mystery', item.side ? 'whatRide' : 'whoJoins');
+}
+
+function drawPrize(item, racer, t) {
+  const revealed = state === 'reveal', y = H * 0.413;
+  const glow = c.createRadialGradient(640, y, 0, 640, y, H * 0.88);
+  glow.addColorStop(0, '#ffffff');
+  glow.addColorStop(0.37, revealed ? '#ffdd56' : '#72eeff');
+  glow.addColorStop(1, revealed ? '#f15627' : '#3341b8');
+  rect(0, 0, W, H, glow);
+  c.save();
+  c.translate(640, y);
+  for (let i = 0; i < 18; i++) {
+    c.rotate(TAU / 18);
+    poly('#ffffff40', 0, 0, -94, -1050, 94, -1050);
+  }
+  c.restore();
+
+  const image = art[item.picture], ratio = image.width / image.height;
+  const width = Math.min(680, H * 0.58 * ratio);
+  if (revealed) {
+    const pop = quiet ? 0 : Math.sin(Math.PI * clamp(t / 0.42));
+    if (!quiet && t < 0.8) {
+      const p = t / 0.8;
+      for (let i = 0; i < 20; i++) {
+        const angle = i * TAU / 20;
+        const radius = H * (0.18 + 0.38 * (1 - (1 - p) ** 2));
+        star(640 + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.75,
+          36 * (1 - p), i % 2 ? '#fff' : '#ff6c21');
+      }
+    }
+    sprite(item.picture, 640, y, width * (1 + 0.12 * pop));
+  } else {
+    c.save();
+    c.translate(640, y);
+    if (!quiet) c.rotate(0.085 * Math.sin(t * 14));
+    c.drawImage(silhouette(item.picture), -width / 2, -width / ratio / 2, width, width / ratio);
+    c.restore();
+  }
+
+  const labelY = H * 0.85;
+  rect(248, labelY - 54, 784, 112, navy, 52, '#ffffff', 6);
+  for (const x of [308, 972]) star(x, labelY, 26, '#ffe44c');
+  c.save();
+  c.fillStyle = '#ffffff';
+  c.font = '900 68px system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(revealed ? item.name : '?', 640, labelY, 580);
+  c.restore();
+  sprite('bot', 115, 116, 175, -0.12);
+  racerPortrait(racer, 1174, 102);
+  homeButton();
 }
 
 const powerUp = {

@@ -179,7 +179,10 @@ function activate(id) {
     controls.resume.hidden = true;
     action();
   } else if (id === 'count') firstTurn('math');
-  else if (id === 'home') submit(goHome);
+  else if (id === 'home') submit(() => {
+    if (voice) voice.stop();
+    goHome();
+  });
   else if (id === 'mainAction') {
     if (state === 'start') firstTurn('reading');
     else if (state === 'end') submit(nextTurn);

@@ -32,6 +32,18 @@ parser.add_argument(
 )
 args = parser.parse_args()
 
+PRIZES = [("rex", "Rex Rocket"), ("dino", "Chomper"), ("nova", "Nova Star"),
+          ("star", "Star Jet"), ("cinder", "Cinder"), ("lavat", "Lava Crusher"),
+          ("volt", "Night Volt"), ("thunder", "Thunder")]
+
+
+def collection_after(won):
+    result = {"won": won, "racer": "hero", "ride": "truck"}
+    for i, (item, _) in enumerate(PRIZES[:won]):
+        result["ride" if i % 2 else "racer"] = item
+    return result
+
+
 # Exercise the shared reward without adding an activity to the packaged game.
 ADD_MATH_TURN = """() => {
     window.standIn = {
@@ -386,7 +398,18 @@ def test_game(page, url, installed=False):
             page.wait_for_function("talking")
             assert page.evaluate("crashed && landed && talking && spoken.at(-1) === 'goo'")
             expect("goo")
-            return  # The stand-in starts the next turn after Dr. Goo finishes.
+            won = len(finished) // 4
+            item, name = PRIZES[won - 1]
+            page.wait_for_function("state === 'mystery'")
+            assert page.evaluate("chosen") == collection_after(won)
+            expect("whoJoins" if won % 2 else "whatRide")
+            assert {p["text"] for p in repaint() if "text" in p} == {"?"}
+            shot(item + "Mystery")
+            page.wait_for_function("state === 'reveal'")
+            expect(item)
+            assert {p["text"] for p in repaint() if "text" in p} == {name}
+            shot(item + "Reveal")
+            return  # The stand-in starts the next turn after the name.
         wait("end")
         assert page.evaluate("!crashed && landed && !talking")
         expect()
@@ -758,7 +781,7 @@ def test_game(page, url, installed=False):
         start_turn("sun")
     else:
         start_turn("sun", "Read")
-    assert page.evaluate("audio.state==='running' && Object.keys(clips).length===38")
+    assert page.evaluate("audio.state==='running' && Object.keys(clips).length===48")
     if not args.math:
         interrupted_drags("wheel")
     replay("ask")
@@ -827,7 +850,7 @@ def test_game(page, url, installed=False):
         throw("sun", "enter")
         wait("ready")
         expect("intro", "ask", "help", "slow", "sun", "again", "success")
-        assert page.evaluate("new Set(spoken).size === 38")
+        assert page.evaluate("new Set(spoken).size === 43")
         assert page.evaluate("spoken.slice(0,3).join(',')==='intro,ask,ask'")
         assert page.evaluate("spoken.filter(k=>k==='goo').length === 3")
         # Also exercise run with two actual misses, separately from the hint-first path.
@@ -843,8 +866,8 @@ def test_game(page, url, installed=False):
         assert finished[13:] == ["sun", "counting", "run"]
         assert page.evaluate("spoken.filter(k=>k==='goo').length === 3")
 
-    assert page.evaluate("Object.keys(clips).length === 38 && audio.state === 'running'")
-    # Dr. Goo finishes speaking before the finish chime.
+    assert page.evaluate("Object.keys(clips).length === 48 && audio.state === 'running'")
+    # Dr. Goo finishes speaking before the unlock.
     assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
     assert requests == [url], requests
     assert not errors, errors
@@ -855,6 +878,9 @@ def test_recovery(page):
     """Stop the sound clock and break loading. One tap must carry on from the same step."""
     broken = """<script>
         const fault = 'FAULT';
+        const denied = () => { throw Error('Storage unavailable'); };
+        if (fault === 'property') Object.defineProperty(window, 'localStorage', {get: denied});
+        if (fault === 'getItem' || fault === 'setItem') Storage.prototype[fault] = denied;
         if (fault === 'image') HTMLImageElement.prototype.decode = () => Promise.reject(Error('test'));
         if (fault === 'speech') {
             const decode = BaseAudioContext.prototype.decodeAudioData;
@@ -1141,9 +1167,75 @@ def test_recovery(page):
     stop_clock("race", "ordinary")
     page.wait_for_function("talking")
     assert page.evaluate("!ordinary && crashed && landed && voice.buffer === clips.goo")
+    saved = "JSON.parse(localStorage.getItem('garage.rides.1'))"
+    stop_clock("mystery", f"[chosen, {saved}]")
+    assert page.evaluate(saved) == collection_after(1)
+    stop_clock("reveal", f"[chosen, {saved}]")
+    assert page.evaluate("chosen") == collection_after(1)
+    wait("arriving")
+
+    # The first unlock follows the showdown. Drive the remaining finishes directly.
+    for won, (item, name) in enumerate(PRIZES[1:], 2):
+        page.evaluate("missionDone()")
+        wait("mystery")
+        assert page.evaluate(saved) == page.evaluate("chosen") == collection_after(won)
+        assert page.evaluate("entryClip") == ("whoJoins" if won % 2 else "whatRide")
+        for _ in range(3):
+            page.mouse.click(args.width / 2, args.height * 0.4)
+        page.keyboard.press("Space")
+        wait("reveal")
+        assert page.evaluate("entryClip") == item and page.locator("#status").text_content() == name
+        if won in (2, 3):
+            if won == 2:
+                tap("#home")
+            else:
+                page.reload()  # During the name.
+            wait("start")
+            assert page.evaluate(saved) == page.evaluate("chosen") == collection_after(won)
+            tap("#count")
+            wait("arriving")
+        else:
+            page.wait_for_function("state !== 'reveal'")
+    assert page.evaluate("""() => {
+        const done = missionFinished;
+        let calls = 0;
+        missionFinished = () => { calls++; done(); };
+        missionDone();
+        return calls === 1 && !['mystery', 'reveal'].includes(state);
+    }""")
+    assert page.evaluate(saved) == page.evaluate("chosen") == collection_after(8)
+    assert page.evaluate("chooseItem('hero') && !chooseItem('hero') && !chooseItem('unknown')")
+    assert page.evaluate(saved) == {**collection_after(8), "racer": "hero"}
+
+    def read(raw):
+        return page.evaluate("""raw => {
+            localStorage.setItem('garage.rides.1', raw);
+            return loadRides();
+        }""", raw)
+
+    for raw in ['{', 'null', '[]', '"text"', '{"won":"8"}', '{"won":-1,"racer":"rex"}']:
+        assert read(raw) == collection_after(0)
+    assert read('{"won":2.1,"racer":"nova","ride":"dino"}') == {**collection_after(2), "racer": "hero"}
+    assert read('{"won":2.9,"racer":"nova","ride":"dino"}') == collection_after(3)
+    assert read('{"won":3,"racer":"nova","ride":"unknown"}') == {**collection_after(3), "ride": "truck"}
+    assert read('{"won":1e100,"racer":"volt","ride":"thunder"}') == collection_after(8)
+    assert read('{"won":8,"racer":"truck","ride":"hero"}') == {**collection_after(0), "won": 8}
+    assert read('{}') == collection_after(0)
+    for fault in ("property", "getItem", "setItem"):
+        load(fault)
+        wait("start")
+        for won in (1, 2):
+            tap("#count")
+            wait("arriving")
+            page.evaluate("missionDone()")
+            wait("mystery")
+            assert page.evaluate("chosen") == collection_after(won)
+            tap("#home")
+            wait("start")
 
     assert not errors, errors
-    print("PASS. Recovered from eight stopped clocks, failed pictures and failed speech on both starts.")
+    print("PASS. Recovered from ten stopped clocks, failed pictures and failed speech on both starts.")
+    print("PASS. Eight unlocks, ninth finish, reload, interrupted reveals and storage faults.")
 
 
 # Never leaves the test: the page route answers it.
