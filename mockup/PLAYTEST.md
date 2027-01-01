@@ -36,7 +36,7 @@ The recordings still describe tapping pictures, which works. The number prompts 
 
 1. Tap **Read**. The robot invites the player to slide the sounds together. The speaker repeats the direction without modeling the word. After eight seconds on an untouched question the robot offers the bulb once. There is no time limit.
 2. Choose the **sun**, wait for the gate to open, then tap **Launch**. The truck waits for the player. Tap **Next** after the stunt. Count the trucks, Stomp at **5**, tap **Launch** and then **Next**.
-3. Watch the single **r** truck light up for the beginning of *robot*. Now the direction shortens to “Your turn! Tap the picture that matches!” Give the player time to try **run**. Choose the running hero and tap **Launch**. Use **Next** to count again. After that stunt, **Next** returns to *sun*. Picture positions may change.
+3. Watch the single **r** truck light up for the beginning of *robot*. Now the direction shortens to “Your turn! Fling the tire at the picture that matches!” Give the player time to try **run**. Choose the running hero and tap **Launch**. Use **Next** to count again. After that stunt, **Next** returns to *sun*. Picture positions may change.
 4. Choose the sock. Watch the trucks come together during a continuous blend, then hear the word at natural speed. Both gates stay available for a retry. Tap the bulb to repeat the demonstration. Choose the sock again. Only the matching gate should be active. Even here the speaker only repeats the direction. Tap the highlighted gate and launch the same stunt.
 5. Tap **Next** and finish counting. Check that *run* starts with both pictures available. Try the bulb and then the resting hero to see a guided finish on this word too.
 
