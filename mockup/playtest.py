@@ -510,7 +510,7 @@ def test_game(page, url, installed=False):
         assert page.evaluate("turn.space === 3 && !controls.mainAction.hidden")
         supported = any(misses)
         assert page.evaluate("turn.result") == {
-            "first": not supported, "help": supported, "guided": 2 in misses}
+            "first": not supported, "help": supported, "guided": 2 in misses, "modeled": False}
         stunt()
         expect("goo")
 
@@ -1047,18 +1047,30 @@ def test_recovery(page):
     load()
     wait("start")
     page.evaluate("""() => turns.reading.splice(0, Infinity, buildWord({
-        word: 'sun', slow: 'slow', model: true, times: [0, 0.3, 0.6, 0.9, 1.2],
+        word: 'sun', slow: 'slow', model: true,
         sounds: ['ru', 's', 'u', 'n', 's'],
         blocks: [['ru', 'n', 'u'], ['s', 'r', 'n'], ['n', 's', 'u'], ['s', 'n', 'u'], ['r', 'u', 's']],
     }))""")
     tap("#mainAction")
     wait("showWord")
+    assert page.evaluate("voice.buffer === clips.slow")
     for i, sound in enumerate(["ru", "s", "u", "n", "s"]):
         page.wait_for_function("i => turn.space === i && state === 'block'", arg=i)
         assert page.evaluate("turn.prompt") == ("first" if i == 0 else "last" if i == 4 else "next")
         tap("#" + next(side for side, text in page.evaluate("turn.row").items() if text == sound))
+    wait("blend")
+    page.evaluate("""() => {
+        window.litSounds = new Set();
+        const original = letterSpace;
+        letterSpace = (x, ...rest) => { if (state === 'blend' && rest[3]) litSounds.add(x); return original(x, ...rest); };
+    }""")
     wait("ready")
-    assert page.evaluate("turn.result.first")
+    assert page.evaluate("litSounds.size") == 5, "Each sound should light in turn"
+    assert page.evaluate("turn.result.first && turn.result.modeled && !turn.result.help")
+    for broken in ("sounds: ['s', 'u', 'x'], blocks: [['s','n','r'], ['u','n','s'], ['x','n','s']]",
+                   "sounds: ['s', 'u'], blocks: [['s','n','s'], ['u','n','s']]",
+                   "sounds: ['s', 'u'], times: [0], blocks: [['s','n','r'], ['u','n','s']]"):
+        assert page.evaluate("() => { try { buildWord({word: 'sun', slow: 'slow', %s}); } catch { return true; } }" % broken)
     print("Built a five-sound word", flush=True)
 
     assert not errors, errors
