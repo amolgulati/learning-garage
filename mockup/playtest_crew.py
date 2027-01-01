@@ -1,0 +1,459 @@
+"""Offline reward checks. Run build.py first, then one input at a time with Playwright."""
+
+import argparse
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from edition import EDITION
+
+
+ROOT = Path(__file__).resolve().parent
+PACKAGE = ROOT / f"GarageCounting{EDITION}.zip"
+ORIGIN = "http://127.0.0.1:8765"
+ADDRESS = f"{ORIGIN}/counting-{EDITION}/"
+SECOND = f"{ORIGIN}/counting-crew-test/"
+SAVED = "JSON.parse(localStorage.getItem('garage.rides.1'))"
+PRIZES = [("rex", "Rex Rocket"), ("dino", "Chomper"), ("nova", "Nova Star"),
+          ("star", "Star Jet"), ("cinder", "Cinder"), ("lavat", "Lava Crusher"),
+          ("volt", "Night Volt"), ("thunder", "Thunder")]
+
+
+def collection_after(won):
+    result = {"won": won, "racer": "hero", "ride": "truck"}
+    for i, (item, _) in enumerate(PRIZES[:won]):
+        result["ride" if i % 2 else "racer"] = item
+    return result
+
+
+def second_edition(path):
+    # Same game bytes, separate installer address, manifest and worker scope.
+    with ZipFile(PACKAGE) as source, ZipFile(path, "w", ZIP_DEFLATED) as copy:
+        for name in source.namelist():
+            data = source.read(name)
+            if name in ("__main__.py", "Read-me.txt", "offline/setup.html", "offline/app.webmanifest"):
+                data = (ROOT / "offline" / Path(name).name).read_bytes().replace(b"EDITION", b"crew-test")
+            copy.writestr(name, data)
+
+
+def restrict_requests(context, errors, setup=False):
+    # Include failed requests and worker traffic. Browser update checks can only reach loopback.
+    files = ("", "worker.js", "app.webmanifest", "icon.png") if setup else ("", "worker.js")
+    allowed = {base + name for base in (ADDRESS, SECOND) for name in files}
+
+    def permitted(url):
+        return url in allowed or url == "data:," or url.startswith("data:image/webp")
+
+    def watch(request):
+        extra = not setup and request.url in (ADDRESS, SECOND) and not request.is_navigation_request()
+        if extra or not permitted(request.url):
+            errors.append("Unexpected request " + request.url[:140])
+
+    context.on("request", watch)
+    context.route("**/*", lambda route: route.continue_() if permitted(route.request.url) else route.abort())
+
+
+def install(page, package, address):
+    helper = subprocess.Popen([sys.executable, str(package)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert address in helper.stdout.readline(), "Installer failed to start"
+        page.goto(address)
+        page.get_by_role("heading", name="Ready offline").wait_for(timeout=25000)
+    finally:
+        helper.terminate()
+        helper.wait(timeout=5)
+    with socket.socket() as probe:
+        assert probe.connect_ex(("127.0.0.1", 8765)) != 0, "Setup helper still running"
+
+
+def open_offline(page, args, address=ADDRESS, reload=False):
+    # WebKit refuses even installed navigation in offline mode. Both helpers are
+    # stopped, the proxy is dead, and only an exact worker response qualifies.
+    if args.engine == "webkit":
+        page.context.set_offline(False)
+    response = page.reload() if reload else page.goto(address)
+    page.context.set_offline(True)
+    assert response.url == address and response.from_service_worker
+    assert response.headers["x-garage-source"] == "installed"
+    assert response.body() == (ROOT / "Showdown.html").read_bytes()
+    assert page.evaluate("!navigator.onLine")
+    wait(page, "start")
+    page.evaluate("""() => {
+        window.spoken = [];
+        window.prizeText = {};
+        const play = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...args) {
+            const id = Object.keys(clips).find(key => clips[key] === this.buffer);
+            if (id) spoken.push(id);
+            return play.apply(this, args);
+        };
+        const paint = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+            if (state === 'mystery' || state === 'reveal') prizeText[state] = text;
+            return paint.call(this, text, ...args);
+        };
+    }""")
+
+
+def wait(page, state):
+    page.wait_for_function("expected => state === expected", arg=state)
+
+
+def settle(page):
+    page.wait_for_function("() => !pending.length")
+
+
+def shot(page, args, name):
+    if args.screens:
+        page.screenshot(path=args.screens / (name + ".png"))
+
+
+def center(button):
+    box = button.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def press(page, args, x, y):
+    (page.mouse.click if args.desktop else page.touchscreen.tap)(x, y)
+
+
+def choose(page, args, label):
+    button = page.get_by_role("button", name=label, exact=True)
+    if args.input == "keys":
+        button.focus()
+        page.keyboard.press("Enter")
+    elif args.desktop:
+        button.click()
+    else:
+        button.tap()
+    settle(page)
+
+
+def stop_clock(page, state, kept):
+    wait(page, state)
+    snapshot = f"[turn.subject, turn.word, positions, entryClip, {kept}]"
+    before = page.evaluate(snapshot)
+    page.evaluate("""() => {
+        const at = audio.currentTime;
+        Object.defineProperty(audio, 'currentTime', {get: () => at});
+    }""")
+    resume = page.locator("#resume")
+    resume.wait_for()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Space")
+    assert page.evaluate("audio.state === 'running'")
+    assert page.locator("button:visible").count() == 1
+    resume.click()
+    wait(page, state)
+    assert page.evaluate(snapshot) == before, "Recovery changed progress"
+    assert not resume.is_visible()
+    if state != "race":
+        assert page.evaluate("voice.buffer === clips[entryClip]")
+
+
+def only_wakes(page, selector, snapshot, key=None):
+    for moment in ("pointerup", "click", None) if not key else ("keyup", None):
+        before = page.evaluate(snapshot)
+        button = page.locator(selector)
+        if key:
+            button.focus()
+        page.evaluate("""moment => {
+            window.sound = 'suspended';
+            Object.defineProperty(audio, 'state', {configurable: true, get: () => sound});
+            audio.resume = async () => {};
+            if (moment) window.addEventListener(moment, () => { sound = 'running'; }, {capture: true, once: true});
+        }""", moment)
+        if key:
+            page.keyboard.press(key)
+        else:
+            page.mouse.click(*center(button))
+        page.evaluate("sound = 'running'")
+        page.wait_for_timeout(120)
+        page.evaluate("() => { delete audio.state; delete audio.resume; }")
+        assert page.evaluate(snapshot) == before, "Wake gesture changed progress"
+
+
+def first_ready(page, args):
+    choose(page, args, "Read")
+    wait(page, "ask")
+    sun = page.get_by_role("button", name="sun", exact=True)
+    if args.input == "keys":
+        page.keyboard.press("ArrowLeft" if sun.get_attribute("id") == "left" else "ArrowRight")
+        settle(page)
+        page.keyboard.press("Space")
+    elif args.input == "drag":
+        x, y = page.evaluate("""() => {
+            const box = canvas.getBoundingClientRect(), [x,y] = bounds.tire;
+            return [box.x + x * box.width / W, box.y + y * box.height / H];
+        }""")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(*center(sun), steps=5)
+        page.mouse.up()
+    else:
+        choose(page, args, "sun")
+    wait(page, "ready")
+    assert page.evaluate("Object.keys(clips).length === Object.keys(speech).length")
+
+
+def short_launch(page, args):
+    first_ready(page, args)
+    page.evaluate("() => { missionLast = false; spoken.length = 0; }")
+    choose(page, args, "Launch")
+    wait(page, "race")
+    assert page.evaluate("ordinary && (landing + brake) / shortRate > 1.8 && (landing + brake) / shortRate < 2.2")
+    stop_clock(page, "race", "[turn.word, ordinary]")
+    page.wait_for_function("() => clock() - start >= 1")
+    shot(page, args, "Jump")
+    page.wait_for_function("() => clock() - start >= 1.6")
+    shot(page, args, "Landing")
+    wait(page, "end")
+    assert page.evaluate("!crashed && landed && !talking && !spoken.length && !chosen.won")
+    assert sorted(page.locator("button:visible").evaluate_all(
+        "els => els.map(el => el.getAttribute('aria-label'))")) == ["Home", "Next"]
+    shot(page, args, "Finish")
+    choose(page, args, "Home")
+    wait(page, "start")
+
+
+def pumps(page, args, recover):
+    wait(page, "pump")
+    assert page.evaluate("turn === powerUp && turn.pumps === 0")
+    ride = page.locator("#ride")
+    x, y = center(ride)
+    small = ride.bounding_box()["width"]
+    if recover:
+        for _ in range(2):
+            press(page, args, x, y)
+        page.wait_for_function("() => entryClip === 'two'")
+        stop_clock(page, "pump", "[turn.pumps, turn.spoken]")
+        for key in (None, "Space"):
+            only_wakes(page, "#ride", "[state, turn.pumps, turn.spoken]", key)
+        assert page.evaluate("turn.pumps === 2")
+    for _ in range(7):
+        if args.input == "keys":
+            page.keyboard.press("Space")
+        else:
+            press(page, args, x, y)
+    settle(page)
+    assert page.evaluate("state === 'pump' && turn.pumps === 5")
+    assert ride.bounding_box()["width"] > small
+    page.wait_for_function("() => entryClip === 'five'")
+    press(page, args, x, y)
+    # A finger held across the transition must not launch on release.
+    page.mouse.move(x, y)
+    page.mouse.down()
+    wait(page, "pull")
+    page.mouse.up()
+    settle(page)
+    assert page.evaluate("state === 'pull' && turn.pumps === 5")
+    counts = ["one", "two", "three", "four", "five"]
+    if recover:
+        counts.insert(2, "two")
+    assert page.evaluate("spoken") == ["pump", *counts, "pull"]
+    shot(page, args, "ReducedPull" if recover else "Pull")
+
+
+def pull(page, args):
+    x, y = center(page.locator("#ride"))
+    if args.input == "drag":
+        for dx, dy in [(-25, 0), (110, 0), (-60, 110), (-110, 0)]:
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx, y + dy, steps=4)
+            assert page.evaluate("pointer.drag.armed") == (dx == -110)
+            page.mouse.up()
+            settle(page)
+            if dx != -110:
+                assert page.evaluate("state === 'pull' && turn.pumps === 5 && !turn.back")
+    elif args.input == "keys":
+        page.keyboard.press("Space")
+    else:
+        press(page, args, x, y)
+    wait(page, "race")
+    assert page.evaluate("!ordinary")
+
+
+def unlock(page, args, won, recover=False):
+    item, name = PRIZES[won - 1]
+    wait(page, "mystery")
+    assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(won)
+    prompt = "whoJoins" if won % 2 else "whatRide"
+    assert page.evaluate("entryClip") == prompt
+    if recover:
+        stop_clock(page, "mystery", f"[chosen, {SAVED}]")
+    for _ in range(3):
+        press(page, args, args.width / 2, args.height * 0.4)
+    page.keyboard.press("Space")
+    assert page.evaluate("prizeText.mystery") == "?"
+    shot(page, args, item + "Mystery")
+    wait(page, "reveal")
+    if recover:
+        stop_clock(page, "reveal", f"[chosen, {SAVED}]")
+    assert page.evaluate("entryClip") == item
+    assert page.evaluate("prizeText.reveal") == page.locator("#status").text_content() == name
+    assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(won)
+    expected = [prompt, prompt, item, item] if recover else [prompt, item]
+    assert page.evaluate("spoken")[-len(expected):] == expected
+    shot(page, args, item + "Reveal")
+
+
+def mission(page, args, recover=False):
+    first_ready(page, args)
+    page.evaluate("() => { missionLast = true; spoken.length = 0; }")
+    choose(page, args, "Launch")
+    pumps(page, args, recover)
+    pull(page, args)
+    if recover:
+        stop_clock(page, "race", "ordinary")
+    for seconds, name in [(2.47, "BigJump"), (3.18, "Smash")]:
+        page.wait_for_function("s => clock() - start >= s", arg=seconds)
+        shot(page, args, "Reduced" + name if recover else name)
+    page.wait_for_function("() => talking")
+    assert page.evaluate("!ordinary && crashed && landed && voice.buffer === clips.goo")
+    assert page.evaluate("landing + 0.32 + clips.goo.duration < 6.45")
+    assert page.evaluate("spoken.slice(-2)") == ["pull", "goo"]
+    unlock(page, args, 2 if recover else 1, recover)
+    if recover:
+        choose(page, args, "Home")
+        wait(page, "start")
+        assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(2)
+    else:
+        wait(page, "arriving")
+        assert page.evaluate("turn.subject === 'math' && voice.buffer === clips.join")
+        assert page.evaluate("spoken.slice(-3)") == ["whoJoins", "rex", "join"]
+
+
+def remaining_prizes(page, args):
+    # The first two prizes came from real launches. Drive just the later finishes.
+    for won in range(3, 9):
+        if page.evaluate("state === 'start'"):
+            choose(page, args, "Count")
+            wait(page, "arriving")
+        page.evaluate("missionDone()")
+        unlock(page, args, won)
+        if won == 3:
+            open_offline(page, args, reload=True)  # Reload in the middle of the name.
+            assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(won)
+        else:
+            page.wait_for_function("() => state !== 'reveal'")
+    assert page.evaluate("""() => {
+        const done = missionFinished;
+        let calls = 0;
+        missionFinished = () => { calls++; done(); };
+        missionDone();
+        return calls === 1 && !['mystery', 'reveal'].includes(state);
+    }""")
+    assert page.evaluate(SAVED) == page.evaluate("chosen") == collection_after(8)
+    assert page.evaluate("chooseItem('hero') && !chooseItem('hero') && !chooseItem('unknown')")
+    changed = {**collection_after(8), "racer": "hero"}
+    assert page.evaluate(SAVED) == changed
+    open_offline(page, args, SECOND)
+    assert page.evaluate(SAVED) == page.evaluate("chosen") == changed
+
+
+def damaged_storage(page):
+    def read(raw):
+        return page.evaluate("""raw => {
+            localStorage.setItem('garage.rides.1', raw);
+            return loadRides();
+        }""", raw)
+
+    for raw in ['{', 'null', '[]', '"text"', '{"won":"8"}', '{"won":-1,"racer":"rex"}']:
+        assert read(raw) == collection_after(0)
+    assert read('{"won":2.1,"racer":"nova","ride":"dino"}') == {**collection_after(2), "racer": "hero"}
+    assert read('{"won":2.9,"racer":"nova","ride":"dino"}') == collection_after(3)
+    assert read('{"won":3,"racer":"nova","ride":"unknown"}') == {**collection_after(3), "ride": "truck"}
+    assert read('{"won":1e100,"racer":"volt","ride":"thunder"}') == collection_after(8)
+    assert read('{"won":8,"racer":"truck","ride":"hero"}') == {**collection_after(0), "won": 8}
+    assert read('{}') == collection_after(0)
+
+
+def blocked_storage(context, args):
+    for fault in ("property", "getItem", "setItem"):
+        page = context.new_page()
+        page.add_init_script("""(() => {
+            const denied = () => { throw Error('Storage unavailable'); };
+            const fault = 'FAULT';
+            if (fault === 'property') Object.defineProperty(window, 'localStorage', {get: denied});
+            else Storage.prototype[fault] = denied;
+        })()""".replace("FAULT", fault))
+        open_offline(page, args)
+        for won in (1, 2):
+            choose(page, args, "Count")
+            wait(page, "arriving")
+            page.evaluate("missionDone()")
+            wait(page, "mystery")
+            assert page.evaluate("chosen") == collection_after(won)
+            choose(page, args, "Home")
+            wait(page, "start")
+        page.close()
+
+
+def run(engine, args, folder):
+    with ZipFile(PACKAGE) as package:
+        assert package.read("Showdown.html") == (ROOT / "Showdown.html").read_bytes()
+    second = folder / "CrewTest.zip"
+    second_edition(second)
+    profile = folder / "profile"
+    options = dict(executable_path=args.executable, viewport={"width": args.width, "height": args.height},
+                   has_touch=not args.desktop, is_mobile=not args.desktop)
+    errors = []
+    setup = engine.launch_persistent_context(profile, **options)
+    try:
+        restrict_requests(setup, errors, setup=True)
+        install(setup.pages[0], PACKAGE, ADDRESS)
+        install(setup.pages[0], second, SECOND)
+        setup.set_offline(True)
+    finally:
+        setup.close()
+    assert not errors, errors
+
+    # Cold launch with both installers gone.
+    context = engine.launch_persistent_context(profile, **options, proxy={"server": "http://127.0.0.1:1"},
+                                               offline=args.engine == "chromium")
+    try:
+        restrict_requests(context, errors)
+        context.set_default_timeout(15000)
+        context.on("console", lambda msg: errors.append(msg.text[:140]) if msg.type in ("error", "warning") else None)
+        context.on("weberror", lambda event: errors.append(str(event.error)))
+        page = context.pages[0]
+        open_offline(page, args)
+        short_launch(page, args)
+        mission(page, args)
+        print("PASS. Short launch and showdown through next turn.", flush=True)
+        page.emulate_media(reduced_motion="reduce")
+        open_offline(page, args, reload=True)
+        assert page.evaluate("quiet && chosen.won === 1")
+        mission(page, args, recover=True)
+        remaining_prizes(page, args)
+        print("PASS. Recovery, eight unlocks, ninth finish, offline reload and second edition.", flush=True)
+        damaged_storage(page)
+        blocked_storage(context, args)
+    finally:
+        context.close()
+    assert not errors, errors
+    print("PASS. Damaged saves, blocked storage and no outside requests.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=["webkit", "chromium"], default="webkit")
+    parser.add_argument("--executable")
+    parser.add_argument("--desktop", action="store_true")
+    parser.add_argument("--width", type=int, default=1180)
+    parser.add_argument("--height", type=int, default=820)
+    parser.add_argument("--input", choices=["tap", "drag", "keys"], default="tap")
+    parser.add_argument("--screens", type=Path)
+    args = parser.parse_args()
+    from playwright.sync_api import sync_playwright
+
+    with TemporaryDirectory(prefix="garage-crew-") as folder, sync_playwright() as pw:
+        run(getattr(pw, args.engine), args, Path(folder))
+
+
+if __name__ == "__main__":
+    main()
