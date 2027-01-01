@@ -250,3 +250,22 @@ test('two tabs finishing together can commit only one award', async () => {
   assert.equal(b('state'), 'start');
   assert.ok(b('dayFinished() && chosen.won === 1'));
 });
+
+test('a browser that refuses the lock still saves, and a full disk is still reported', async () => {
+  for (const request of [() => Promise.reject(Error('Denied')), () => { throw Error('Denied'); }]) {
+    const store = storage();
+    store.locks = { request };
+    const run = open(store);
+    await run('missionDone()');
+    assert.equal(store.record().crew.won, 1);
+    assert.ok(!run('saveFailed'));
+  }
+  const store = storage();
+  let tries = 0;
+  store.locks = { request: async (key, action) => action() };
+  store.setItem = () => { tries++; throw Error('Full'); };
+  const run = open(store);
+  assert.equal(await run('missionDone(); saving'), false);
+  assert.equal(tries, 1);
+  assert.ok(run('saveFailed'));
+});

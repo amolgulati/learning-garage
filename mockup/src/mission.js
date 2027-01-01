@@ -187,9 +187,20 @@ function saveProgress(replacement = null) {
   // Serialize simultaneous writers where Web Locks are available. Older browsers
   // still compare the entire record, including its revision, before every write.
   saving = (async () => {
+    let ran = false;
+    const once = () => {
+      ran = true;
+      return write();
+    };
     try {
-      const locks = globalThis.navigator?.locks;
-      return locks ? await locks.request(saveKey, write) : write();
+      try {
+        const locks = globalThis.navigator?.locks;
+        return locks ? await locks.request(saveKey, once) : once();
+      } catch (error) {
+        // The browser may refuse the lock itself, perhaps in a local file. Save without it.
+        if (ran) throw error;
+        return once();
+      }
     } catch {
       saveFailed = true;
       return false;
