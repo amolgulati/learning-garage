@@ -2,7 +2,36 @@
 const counting = {
   subject: 'math',
   trucks: ['truck1', 'truck2', 'truck3', 'truck4', 'truck5'],
-  totals: [3, 5, 2],
+  layout: placeCountRound,
+  controls: updateCountControls,
+  activate: activateCount,
+  draw: drawCountRound,
+  still: isCountStill,
+  advance: advanceCount,
+  keys(key) {
+    if (controls.stomp.hidden) return;
+    if (key === 'ArrowLeft') return () => drive(position - 1);
+    if (key === 'ArrowRight') return () => drive(position + 1);
+    if (key === ' ') return () => this.activate('stomp');
+  },
+  drag(x, y) {
+    if (controls.stomp.hidden || !inside(bounds.driver, x, y)) return;
+    const initial = position;
+    let cancelled = false;
+    return {
+      move(dx) {
+        const target = initial + Math.round(dx / spacing);
+        submit(() => {
+          if (!cancelled) drive(target);
+        });
+      },
+      cancel() {
+        cancelled = true;
+        drive(initial);
+      },
+      end() {}, // Driving never commits a total.
+    };
+  },
   begin() {
     resetCount();
     enter('arriving', 'join');
@@ -10,15 +39,32 @@ const counting = {
 };
 const numberClips = ['one', 'two', 'three', 'four', 'five'];
 const marked = new Set();
-let pointNext, offered, mistakes, modelIndex;
+const stops = [1, 2, 3, 4, 5, 6, 7], spacing = 144;
+let pointNext, offered, mistakes, modelIndex, position = 1;
 
 function placeCountRound() {
   counting.trucks.forEach((id, i) => {
     bounds[id] = [267 + i * 197 + (i >= 3 ? 55 : 0), H * 0.36, 194, 178];
   });
-  counting.totals.forEach((n, i) => {
-    bounds['total' + n] = [417 + i * 272, H * 0.756, 224, Math.min(194, H * 0.251)];
-  });
+  for (const n of stops) bounds['stop' + n] = [258 + (n - 1) * spacing, H * 0.735, 116, H * 0.11];
+  bounds.stomp = [640, H - 73, 352, 106];
+  placeDriver();
+}
+
+function placeDriver() {
+  const [x, y, , h] = bounds['stop' + position];
+  const w = H * 0.188;
+  bounds.driver = [x, y - h / 2 - w * 0.375 - 6, w, w * 0.75];
+}
+
+function drive(n) {
+  const next = Math.min(7, Math.max(1, n));
+  if (position === next) return;
+  position = next;
+  if (state === 'total') start = clock();
+  placeDriver();
+  updateCountControls();
+  lastStill = '';
 }
 
 function resetCount() {
@@ -26,38 +72,32 @@ function resetCount() {
   pointNext = offered = false;
   mistakes = 0;
   modelIndex = -1;
-  // Move the answer between rounds so its position is no clue.
-  shuffleTotals();
-  resize();
-}
-
-function shuffleTotals() {
-  counting.totals = Math.random() < 0.5 ? [3, 2] : [2, 3];
-  counting.totals.splice(Math.floor(Math.random() * 3), 0, 5);
+  position = 1;
+  placeDriver();
 }
 
 function updateCountControls() {
-  const math = turn === counting;
   const tapping = state === 'counting';
   const choosing = ['total', 'tryAgain', 'showFive'].includes(state);
-  controls.clue.setAttribute('aria-label', math ? 'Help me count' : 'Help me blend');
-  if (math) {
-    controls.speaker.hidden = !(tapping || choosing);
-    controls.clue.hidden = controls.speaker.hidden || state === 'showFive';
-  }
+  controls.clue.setAttribute('aria-label', 'Help me count');
+  controls.speaker.hidden = !(tapping || choosing);
+  controls.clue.hidden = controls.speaker.hidden || state === 'showFive';
   counting.trucks.forEach((id, i) => {
     const el = controls[id];
     el.hidden = !tapping;
     el.disabled = marked.has(id);
     el.setAttribute('aria-label', 'Truck ' + (i + 1) + (el.disabled ? ', counted' : ''));
   });
-  for (const n of counting.totals) {
-    const el = controls['total' + n];
+  for (const n of stops) {
+    const el = controls['stop' + n];
     el.hidden = !choosing;
-    el.disabled = state === 'showFive' && n !== 5;
+    el.setAttribute('aria-pressed', n === position);
   }
+  controls.stomp.hidden = !choosing;
+  controls.stomp.disabled = state === 'showFive' && position !== 5;
   document.querySelector('#status').textContent = tapping ? marked.size + (marked.size === 1 ? ' truck' : ' trucks') + ' counted'
-    : state === 'ready' && math ? '3 + 2 = 5' : '';
+    : choosing ? 'Truck on ' + position + (state === 'showFive' ? '. Stomp at 5' : '. Press Stomp')
+    : state === 'ready' ? '3 + 2 = 5' : '';
 }
 
 function activateCount(id) {
@@ -80,13 +120,15 @@ function activateCount(id) {
         start = clock();
       }
     }
-  } else if (id === 'total5') {
-    enter('firstGroup', 'firstGroup');
-  } else {
-    // Neither a requested demonstration nor a replay spends the retry.
-    if (id !== 'clue') mistakes++;
+  } else if (id === 'clue') {
     enter('recount', 'recount');
-  }
+  } else if (id === 'stomp' && !controls.stomp.disabled) {
+    if (position === 5) enter('firstGroup', 'firstGroup');
+    else {
+      mistakes++;
+      enter('recount', 'recount');
+    }
+  } else if (id.startsWith('stop')) drive(Number(id.slice(4)));
 }
 
 function advanceCount(t) {
@@ -96,7 +138,7 @@ function advanceCount(t) {
       break;
     case 'counting':
     case 'total':
-      if (!offered && !pointNext && t >= 8) {
+      if (!pointer && !offered && !pointNext && t >= 8) {
         offered = true;
         enter(state, 'bulb');
       }
@@ -162,23 +204,31 @@ function parkedTruck(id, i, t, lit) {
   else if (marked.has(id) && !model) dot(x + 25, y - 16, 27, i < 3 ? blueDot : goldDot);
 }
 
-function totalButton(n) {
-  const id = 'total' + n;
-  const [x, y, w, h] = bounds[id];
+function numberRoad() {
+  const [, y, , h] = bounds.stop1;
+  const top = y - h / 2;
   const guide = state === 'showFive';
   c.save();
-  c.translate(x, y + (pressed === id ? 6 : 0));
-  if (guide && n !== 5) c.globalAlpha = 0.42;
-  // Fade the choices while the robot counts, when they can't be tapped.
-  else if (['recount', 'modelCount'].includes(state)) c.globalAlpha = 0.67;
-  const a = w / 2, b = h / 2;
-  shadow(0, b + 5, a * 1.3, 21);
-  if (guide && n === 5) rect(-a - 12, -b - 12, w + 24, h + 30, '#fff591', 40);
-  rect(-a, -b + 8, w, h, navy, 34, navy, 5);
-  rect(-a, -b, w, h, gradient(-b, h, '#6ff4ff', '#2082e9', '#1d4abd'), 34, navy, 7);
-  rect(-a + 12, -b + 12, w - 24, h - 24,
-    guide && n === 5 ? '#ffeb71' : gradient(-b, h, 'white', '#d6f3ff'), 24, navy, 4);
-  countText(n, 0, 0, h * 0.76);
+  if (controls.stomp.hidden) c.globalAlpha = 0.55;
+  rect(185, top - 5, 1010, h + 19, navy, 23);
+  rect(189, top, 1002, h + 8, gradient(top, h, '#547cba', '#22397a'), 20);
+  for (const n of stops) {
+    const [x, , w] = bounds['stop' + n];
+    const parked = n === position;
+    if (guide && n === 5) {
+      rect(x - w / 2 - 9, top - 7, w + 18, h + 16, '#ffdf31', 24, navy, 4);
+    }
+    const color = guide && n === 5 ? '#fff17a' : parked ? '#80ffe1' : '#f1fbff';
+    rect(x - w / 2, top + 3, w, h - 4, color, 17, parked ? '#009681' : navy, 5);
+    if (guide && n === 5) star(x - 38, y, 12, navy);
+    countText(n, x, y, h * 0.78);
+    if (n < 7) rect(x + w / 2 + 8, y - 4, 14, 8, '#ffe462', 4);
+  }
+  const [x, cy, w] = bounds.driver;
+  shadow(x, top - 6, w * 0.56, 12);
+  sprite('truck', x, cy, w);
+  if (controls.stomp.disabled) c.globalAlpha = 0.48;
+  action('STOMP', 0, 'stomp');
   c.restore();
 }
 
@@ -201,14 +251,14 @@ function drawCountRound(t) {
   background();
   rect(0, 0, W, H, gradient(0, H, '#73d4fff5', '#d6f8ffed', '#17419765'));
   const road = H * 0.36 + 70;
-  rect(0, road - 24, W, 84, gradient(road - 24, 84, '#5676aa', '#122856'));
+  rect(0, road - 24, W, 68, gradient(road - 24, 68, '#5676aa', '#122856'));
   rect(0, road - 27, W, 5, '#e6fdff');
   const solved = ['firstGroup', 'secondGroup', 'allTrucks', 'ready'].includes(state);
   const tapping = state === 'counting';
   const joining = state === 'arriving';
   const message = joining ? 'Here come more trucks!' : tapping ? 'Tap each truck once'
     : solved ? 'Five trucks in all!' : ['modelCount', 'recount'].includes(state)
-      ? 'Count both groups' : 'How many in all?';
+      ? 'Count both groups' : state === 'showFive' ? 'Drive to 5. Then Stomp!' : 'How many? Drive and Stomp!';
   sprite('bot', 95, H * 0.15, 149, -0.12);
   rect(298, H * 0.099 - 44, 780, 88, '#f6fdff', 44, navy, 6);
   countText(message, 688, H * 0.099, 48);
@@ -239,5 +289,5 @@ function drawCountRound(t) {
       if (marked.has(id)) dot(x, y, 40, i < 3 ? blueDot : goldDot);
       else oval(x, y, 40, 40, '#c0d9ea');
     });
-  } else if (!joining) counting.totals.forEach(totalButton);
+  } else if (!joining) numberRoad();
 }
