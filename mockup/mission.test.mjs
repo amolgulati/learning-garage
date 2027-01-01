@@ -271,10 +271,12 @@ test('a browser that refuses the lock still saves, and a full disk is still repo
 });
 
 test('a restore that waited cannot replace a mission finished since, and a late lock cannot write twice', async () => {
-  const store = storage(), run = open(store);
-  await run('saveProgress()');
+  const store = storage();
   let refuse, late;
-  store.locks = { request: () => new Promise((_, reject) => { refuse = reject; }) };
+  store.locks = { request: async (key, action) => action() };
+  const run = open(store);
+  await run('saveProgress()');
+  store.locks.request = () => new Promise((_, reject) => { refuse = reject; });
   const waiting = run('saveProgress(JSON.parse(localStorage.getItem(saveKey)))');
   store.locks.request = async (key, action) => action();
   await run('missionDone()');
